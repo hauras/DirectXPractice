@@ -1,0 +1,4 @@
+# Rider/clang-tidy 경고 설정
+# cert-err33-c: fprintf/fputs 반환값 무시 경고. 로그 출력이 실패해도 할 수 있는 게 없어서 끈다.
+Checks: '-cert-err33-c'
+InheritParentConfig: true

@@ -1,1 +1,11 @@
+# Rider / Visual Studio 설정
 .idea/
+.vs/
+*.user
+
+# 빌드 결과물
+x64/
+DirectXPractice/x64/
+
+# Claude Code 작업 폴더
+.claude/
