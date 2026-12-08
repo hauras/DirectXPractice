@@ -1,5 +1,5 @@
-#include "Renderer.h"
-#include "GraphicsLog.h"
+#include "Graphics/Renderer.h"
+#include "Graphics/GraphicsLog.h"
 #pragma comment(lib, "d3d11.lib")
 
 using Microsoft::WRL::ComPtr;

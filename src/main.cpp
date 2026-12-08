@@ -3,10 +3,13 @@
 #include <chrono>
 #include <cstdio>
 #include <objbase.h>
-#include "Input.h"
-#include "Player.h"
-#include "Renderer.h"
-#include "SpriteRenderer.h"
+#include "Core/Input.h"
+#include "Game/Kunai.h"
+#include "Game/Player.h"
+#include "Game/World.h"
+#include "Graphics/Renderer.h"
+#include "Graphics/SpriteRenderer.h"
+#include <windowsx.h>
 
 namespace
 {
@@ -78,7 +81,26 @@ namespace
                 context->input->Clear();
             }
             return 0;
-
+        case WM_MOUSEMOVE:
+            if (context)
+            {
+                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+            }
+            return 0;
+        case WM_LBUTTONDOWN:
+            if (context)
+            {
+                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+                context->input->OnLeftButtonDown();
+            }
+            return 0;
+        case WM_RBUTTONDOWN:
+            if (context)
+            {
+                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+                context->input->OnRightButtonDown();
+            }
+            return 0;
         case WM_DESTROY:
             PostQuitMessage(0);
             return 0;
@@ -164,7 +186,15 @@ int main()
         DestroyWindow(hwnd);
         return 1;
     }
-    player.SetFeetPosition(100.0f, 400.0f);
+    player.SetFeetPosition(100.0f, World::GroundY);
+
+    Kunai kunai;
+    if (!kunai.Initialize(renderer.GetDevice()))
+    {
+        fputs("[Main] Kunai initialization failed.\n", stderr);
+        DestroyWindow(hwnd);
+        return 1;
+    }
 
     Input input;
     WindowContext windowContext{&renderer, &input};
@@ -204,7 +234,10 @@ int main()
         // 창을 끌거나 디버거로 멈췄다 돌아와도 순간이동하지 않게 최대 0.1초로 자른다.
         deltaTime = std::min(deltaTime, 0.1f);
 
-        player.Update(input, deltaTime, static_cast<float>(ClientWidth));
+        player.Update(input, deltaTime, kunai);
+        kunai.Update(deltaTime);
+        // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
+        input.EndFrame();
 
         if (!renderer.BeginFrame())
         {
@@ -216,6 +249,7 @@ int main()
                              static_cast<float>(renderer.GetBackBufferWidth()),
                              static_cast<float>(renderer.GetBackBufferHeight()));
         player.Draw(spriteRenderer);
+        kunai.Draw(spriteRenderer);  // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
         spriteRenderer.End();
 
         if (!renderer.EndFrame())

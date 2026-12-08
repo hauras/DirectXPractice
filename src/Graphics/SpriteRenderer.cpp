@@ -1,7 +1,7 @@
-#include "SpriteRenderer.h"
-#include "GraphicsLog.h"
-#include "Paths.h"
-#include "Texture.h"
+#include "Graphics/SpriteRenderer.h"
+#include "Graphics/GraphicsLog.h"
+#include "Core/Paths.h"
+#include "Graphics/Texture.h"
 #include <d3dcompiler.h>
 #include <string>
 #pragma comment(lib, "d3dcompiler.lib")
@@ -16,7 +16,7 @@ namespace
         float y;
     };
 
-    // Quad.hlsl의 cbuffer SpriteConstants와 순서·크기가 같아야 한다.
+    // shaders/Quad.hlsl의 cbuffer SpriteConstants와 순서·크기가 같아야 한다.
     struct SpriteConstants
     {
         float screenWidth;
@@ -26,7 +26,7 @@ namespace
         float sizeX;
         float sizeY;
         float flipX;
-        float padding;
+        float rotation;  // 라디안, 화면에서 시계 방향이 +
         float uvOffsetX;   // 텍스처에서 읽을 영역의 왼쪽 위 (0~1)
         float uvOffsetY;
         float uvScaleX;    // 읽을 영역의 크기 (0~1)
@@ -131,7 +131,7 @@ bool SpriteRenderer::CreateShaders(ID3D11Device* device)
         LogFailure("GetModuleFileNameW", HRESULT_FROM_WIN32(GetLastError()));
         return false;
     }
-    const std::wstring shaderPath = executableDirectory + L"Quad.hlsl";
+    const std::wstring shaderPath = executableDirectory + L"shaders\\Quad.hlsl";
 
     ComPtr<ID3DBlob> vertexBytecode;
     HRESULT result = CompileShader(shaderPath, "VSMain", "vs_5_0", vertexBytecode);
@@ -242,7 +242,7 @@ void SpriteRenderer::Begin(ID3D11DeviceContext* deviceContext, float width, floa
 }
 
 void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width, float height,
-                          bool flipX, const UvRect& uv)
+                          bool flipX, const UvRect& uv, float rotation)
 {
     if (!context)
     {
@@ -257,7 +257,7 @@ void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width,
         screenWidth, screenHeight,
         x, y,
         width, height,
-        flipX ? 1.0f : 0.0f, 0.0f,
+        flipX ? 1.0f : 0.0f, rotation,
         uv.u, uv.v,
         uv.width, uv.height,
     };

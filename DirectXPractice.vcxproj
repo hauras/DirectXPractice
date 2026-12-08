@@ -157,35 +157,45 @@
     <ClCompile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- #include "Graphics/Renderer.h"처럼 src 폴더 기준으로 쓴다 -->
+      <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp" />
-    <ClCompile Include="Player.cpp" />
-    <ClCompile Include="Renderer.cpp" />
-    <ClCompile Include="SpriteRenderer.cpp" />
-    <ClCompile Include="Texture.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Game\Kunai.cpp" />
+    <ClCompile Include="src\Game\Player.cpp" />
+    <ClCompile Include="src\Graphics\Renderer.cpp" />
+    <ClCompile Include="src\Graphics\SpriteRenderer.cpp" />
+    <ClCompile Include="src\Graphics\Texture.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="GraphicsLog.h" />
-    <ClInclude Include="Input.h" />
-    <ClInclude Include="Paths.h" />
-    <ClInclude Include="Player.h" />
-    <ClInclude Include="Renderer.h" />
-    <ClInclude Include="SpriteAnimation.h" />
-    <ClInclude Include="SpriteRenderer.h" />
-    <ClInclude Include="Texture.h" />
+    <ClInclude Include="src\Core\Input.h" />
+    <ClInclude Include="src\Core\Paths.h" />
+    <ClInclude Include="src\Game\Kunai.h" />
+    <ClInclude Include="src\Game\Player.h" />
+    <ClInclude Include="src\Game\World.h" />
+    <ClInclude Include="src\Graphics\GraphicsLog.h" />
+    <ClInclude Include="src\Graphics\Renderer.h" />
+    <ClInclude Include="src\Graphics\SpriteAnimation.h" />
+    <ClInclude Include="src\Graphics\SpriteRenderer.h" />
+    <ClInclude Include="src\Graphics\Texture.h" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="Quad.hlsl">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <!-- 셰이더는 실행할 때 exe 옆 shaders 폴더에서 읽어 컴파일한다 -->
+    <CopyFileToFolders Include="shaders\Quad.hlsl">
+      <DestinationFolders>$(OutDir)shaders</DestinationFolders>
+      <FileType>Document</FileType>
+    </CopyFileToFolders>
   </ItemGroup>
   <ItemGroup>
     <CopyFileToFolders Include="assets\sprites\hero_idle.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_run.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
   </ItemGroup>

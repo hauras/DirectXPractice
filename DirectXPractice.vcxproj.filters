@@ -1,71 +1,89 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <Filter Include="Source Files">
+    <Filter Include="src">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
-      <Extensions>cpp;c;cc;cxx;def;odl;idl;hpj;bat;asm;asmx</Extensions>
     </Filter>
-    <Filter Include="Header Files">
+    <Filter Include="src\Core">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
-      <Extensions>h;hh;hpp;hxx;hm;inl;inc;ipp;xsd</Extensions>
     </Filter>
-    <Filter Include="Resource Files">
+    <Filter Include="src\Graphics">
+      <UniqueIdentifier>{2D7A1C4E-5B3F-4E8A-9C61-0F4B8D2E7A13}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game">
+      <UniqueIdentifier>{8E2B6F91-3C4D-4A7E-B5F0-6D1C9A3E2B48}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="shaders">
+      <UniqueIdentifier>{C3F8A2D7-1E6B-4F9C-8A05-7B2E4D6C1F39}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="assets">
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
-      <Extensions>rc;ico;cur;bmp;dlg;rc2;rct;bin;rgs;gif;jpg;jpeg;jpe;resx;tiff;tif;png;wav;mfcribbon-ms</Extensions>
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="main.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\main.cpp">
+      <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="Player.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\Game\Kunai.cpp">
+      <Filter>src\Game</Filter>
     </ClCompile>
-    <ClCompile Include="Renderer.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\Game\Player.cpp">
+      <Filter>src\Game</Filter>
     </ClCompile>
-    <ClCompile Include="SpriteRenderer.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\Graphics\Renderer.cpp">
+      <Filter>src\Graphics</Filter>
     </ClCompile>
-    <ClCompile Include="Texture.cpp">
-      <Filter>Source Files</Filter>
+    <ClCompile Include="src\Graphics\SpriteRenderer.cpp">
+      <Filter>src\Graphics</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Graphics\Texture.cpp">
+      <Filter>src\Graphics</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="GraphicsLog.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Core\Input.h">
+      <Filter>src\Core</Filter>
     </ClInclude>
-    <ClInclude Include="Input.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Core\Paths.h">
+      <Filter>src\Core</Filter>
     </ClInclude>
-    <ClInclude Include="Paths.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Game\Kunai.h">
+      <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="Player.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Game\Player.h">
+      <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="Renderer.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Game\World.h">
+      <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="SpriteAnimation.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Graphics\GraphicsLog.h">
+      <Filter>src\Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="SpriteRenderer.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Graphics\Renderer.h">
+      <Filter>src\Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="Texture.h">
-      <Filter>Header Files</Filter>
+    <ClInclude Include="src\Graphics\SpriteAnimation.h">
+      <Filter>src\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Graphics\SpriteRenderer.h">
+      <Filter>src\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Graphics\Texture.h">
+      <Filter>src\Graphics</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <None Include="Quad.hlsl" />
-  </ItemGroup>
-  <ItemGroup>
+    <CopyFileToFolders Include="shaders\Quad.hlsl">
+      <Filter>shaders</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_idle.png">
-      <Filter>Resource Files</Filter>
+      <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_run.png">
-      <Filter>Resource Files</Filter>
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <Filter>assets</Filter>
     </CopyFileToFolders>
   </ItemGroup>
 </Project>

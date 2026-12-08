@@ -1,5 +1,5 @@
 #pragma once
-#include "SpriteRenderer.h"
+#include "Graphics/SpriteRenderer.h"
 
 // 가로 한 줄로 붙은 스프라이트 시트의 프레임을 시간에 맞춰 넘긴다.
 // 그림은 들고 있지 않고 "지금 몇 번째 프레임인지"만 계산한다.

@@ -1,5 +1,5 @@
-#include "Texture.h"
-#include "GraphicsLog.h"
+#include "Graphics/Texture.h"
+#include "Graphics/GraphicsLog.h"
 #include <wincodec.h>
 #include <vector>
 #pragma comment(lib, "windowscodecs.lib")

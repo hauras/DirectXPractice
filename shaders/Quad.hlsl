@@ -4,7 +4,7 @@ cbuffer SpriteConstants : register(b0)
     float2 spritePosition;
     float2 spriteSize;
     float flipX;
-    float padding;
+    float rotation;    // 사각형 가운데를 축으로 돌리는 각도 (라디안, 화면에서 시계 방향이 +)
     float2 uvOffset;   // 텍스처에서 읽을 영역의 왼쪽 위 (0~1)
     float2 uvScale;    // 읽을 영역의 크기 (0~1). 시트의 한 프레임만 읽을 때 쓴다
 };
@@ -20,7 +20,15 @@ struct VSOutput
 
 VSOutput VSMain(float2 position : POSITION)
 {
-    float2 pixel = spritePosition + position * spriteSize;
+    // 가운데를 (0, 0)으로 옮긴 뒤 회전하고 다시 제자리로 돌린다.
+    // 화면 y가 아래로 커지므로, 이 식은 화면에서 시계 방향으로 돈다.
+    float2 halfSize = spriteSize * 0.5f;
+    float2 local = position * spriteSize - halfSize;
+    float s = sin(rotation);
+    float c = cos(rotation);
+    float2 rotated = float2(local.x * c - local.y * s,
+                            local.x * s + local.y * c);
+    float2 pixel = spritePosition + halfSize + rotated;
     float2 ndc = float2(pixel.x / screenSize.x * 2.0f - 1.0f,
                         1.0f - pixel.y / screenSize.y * 2.0f);
 

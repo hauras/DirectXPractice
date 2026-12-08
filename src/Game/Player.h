@@ -1,9 +1,10 @@
 #pragma once
 #include <d3d11.h>
-#include "SpriteAnimation.h"
-#include "Texture.h"
+#include "Graphics/SpriteAnimation.h"
+#include "Graphics/Texture.h"
 
 class Input;
+class Kunai;
 class SpriteRenderer;
 
 // 주인공. 발 위치, 바라보는 방향, 지금 동작을 들고 있다.
@@ -19,8 +20,8 @@ public:
     // 스프라이트 시트를 불러온다. 실패하면 false.
     bool Initialize(ID3D11Device* device);
 
-    // worldWidth: 발이 나갈 수 없는 오른쪽 끝 (픽셀)
-    void Update(const Input& input, float deltaTime, float worldWidth);
+    // 입력으로 이동하고, 던지기 키를 누르면 kunai를 던진다.
+    void Update(const Input& input, float deltaTime, Kunai& kunai);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
     void SetFeetPosition(float x, float y)
@@ -38,6 +39,7 @@ private:
     };
 
     void ChangeState(State newState);
+    void ThrowKunai(const Input& input, Kunai& kunai);
 
     Texture idleTexture;
     Texture runTexture;

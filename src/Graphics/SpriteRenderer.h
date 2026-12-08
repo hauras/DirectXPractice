@@ -26,7 +26,7 @@ public:
     bool Initialize(ID3D11Device* device);
     void Begin(ID3D11DeviceContext* deviceContext, float screenWidth, float screenHeight);
     void Draw(const Texture& texture, float x, float y, float width, float height,
-              bool flipX = false, const UvRect& uv = UvRect{});
+              bool flipX = false, const UvRect& uv = UvRect{}, float rotation = 0.0f);
     void End();
     void Shutdown();
 
