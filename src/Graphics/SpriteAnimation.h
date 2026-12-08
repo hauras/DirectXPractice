@@ -16,6 +16,7 @@ public:
     {
         frame = 0;
         elapsed = 0.0f;
+        finished = false;
     }
 
     void Update(float deltaTime)
@@ -35,7 +36,9 @@ public:
             }
             else
             {
+                // 반복하지 않으면 마지막 프레임 시간까지 다 보여 준 지금이 끝이다.
                 elapsed = 0.0f;
+                finished = true;
                 break;
             }
         }
@@ -43,14 +46,21 @@ public:
 
     int GetFrame() const { return frame; }
 
-    // 반복하지 않는 애니메이션이 마지막 프레임까지 갔는지
-    bool IsFinished() const { return !loop && frame == frameCount - 1; }
+    // 반복하지 않는 애니메이션이 마지막 프레임까지 다 보여 줬는지.
+    // 마지막 프레임에 "도착"한 순간이 아니라, 그 프레임 시간이 지난 뒤에 true가 된다.
+    bool IsFinished() const { return finished; }
 
     // 지금 프레임이 시트에서 차지하는 영역
     UvRect GetUvRect() const
     {
+        return GetUvRectOf(frame);
+    }
+
+    // 원하는 프레임 하나가 시트에서 차지하는 영역. 시트의 한 칸을 멈춘 그림으로 쓸 때 쓴다.
+    UvRect GetUvRectOf(int frameIndex) const
+    {
         const float frameWidth = 1.0f / static_cast<float>(frameCount);
-        return UvRect{static_cast<float>(frame) * frameWidth, 0.0f, frameWidth, 1.0f};
+        return UvRect{static_cast<float>(frameIndex) * frameWidth, 0.0f, frameWidth, 1.0f};
     }
 
 private:
@@ -60,4 +70,5 @@ private:
 
     int frame = 0;
     float elapsed = 0.0f;
+    bool finished = false;
 };

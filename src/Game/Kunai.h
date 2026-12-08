@@ -23,6 +23,9 @@ public:
     // 쿠나이를 화면에서 없앤다. 돌진으로 회수할 때 쓴다.
     void Remove();
 
+    // 날아가던 쿠나이를 그 자리에 멈춘다. 돌진을 누른 순간 부른다.
+    void Stop();
+
     void Update(float deltaTime);
     void Draw(SpriteRenderer& spriteRenderer) const;
 

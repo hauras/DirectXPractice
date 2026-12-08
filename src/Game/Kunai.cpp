@@ -72,6 +72,15 @@ void Kunai::Remove()
     state = State::None;
 }
 
+void Kunai::Stop()
+{
+    // 박힌 것과 똑같이 더는 움직이지 않게 한다.
+    if (state == State::Flying)
+    {
+        state = State::Stuck;
+    }
+}
+
 void Kunai::Update(float deltaTime)
 {
     if (state != State::Flying)

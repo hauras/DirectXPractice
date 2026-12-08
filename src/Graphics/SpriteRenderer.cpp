@@ -31,6 +31,12 @@ namespace
         float uvOffsetY;
         float uvScaleX;    // 읽을 영역의 크기 (0~1)
         float uvScaleY;
+        float fillR;       // 덮어 칠할 색
+        float fillG;
+        float fillB;
+        float fillAmount;  // 0~1
+        float opacity;
+        float padding[3];  // 16바이트 단위를 맞추는 빈 칸
     };
     static_assert(sizeof(SpriteConstants) % 16 == 0,
                   "Constant buffer size must be a multiple of 16 bytes");
@@ -237,12 +243,15 @@ void SpriteRenderer::Begin(ID3D11DeviceContext* deviceContext, float width, floa
     context->VSSetShader(vertexShader.Get(), nullptr, 0);
     context->VSSetConstantBuffers(0, 1, constantBuffer.GetAddressOf());
     context->PSSetShader(pixelShader.Get(), nullptr, 0);
+    // 픽셀 셰이더도 색·투명도(fillColor, opacity)를 읽으므로 같은 상수 버퍼를 묶는다.
+    context->PSSetConstantBuffers(0, 1, constantBuffer.GetAddressOf());
     context->PSSetSamplers(0, 1, pointSampler.GetAddressOf());
     context->OMSetBlendState(alphaBlend.Get(), nullptr, 0xFFFFFFFF);
 }
 
 void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width, float height,
-                          bool flipX, const UvRect& uv, float rotation)
+                          bool flipX, const UvRect& uv, float rotation,
+                          const SpriteTint& tint)
 {
     if (!context)
     {
@@ -255,11 +264,14 @@ void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width,
 
     const SpriteConstants constants = {
         screenWidth, screenHeight,
-        x, y,
+        x + cameraOffsetX, y + cameraOffsetY,
         width, height,
         flipX ? 1.0f : 0.0f, rotation,
         uv.u, uv.v,
         uv.width, uv.height,
+        tint.r, tint.g, tint.b, tint.fill,
+        tint.opacity,
+        {0.0f, 0.0f, 0.0f},
     };
     context->UpdateSubresource(constantBuffer.Get(), 0, nullptr, &constants, 0, 0);
     context->Draw(6, 0);

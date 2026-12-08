@@ -1,8 +1,10 @@
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <objbase.h>
+#include <random>
 #include "Core/Input.h"
 #include "Game/Kunai.h"
 #include "Game/Player.h"
@@ -17,6 +19,11 @@ namespace
     constexpr wchar_t WindowTitle[] = L"DirectXPractice";
     constexpr int ClientWidth = 960;
     constexpr int ClientHeight = 540;
+
+    // 돌진이 도착한 순간의 손맛: 게임을 아주 잠깐 멈추고(히트스톱) 화면을 흔든다.
+    constexpr float HitStopTime = 0.05f;
+    constexpr float ShakeTime = 0.12f;
+    constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
 
     // 이 스레드에서 COM을 켜고(WIC에 필요), 범위를 벗어날 때 자동으로 끈다.
     struct ComScope
@@ -203,6 +210,11 @@ int main()
 
     auto previousTime = std::chrono::steady_clock::now();
 
+    float hitStopRemaining = 0.0f;
+    float shakeRemaining = 0.0f;
+    std::mt19937 shakeRandom{2026};
+    std::uniform_real_distribution<float> shakeDirection(-1.0f, 1.0f);
+
     int exitCode = 0;
     bool running = true;
     MSG message{};
@@ -234,10 +246,35 @@ int main()
         // 창을 끌거나 디버거로 멈췄다 돌아와도 순간이동하지 않게 최대 0.1초로 자른다.
         deltaTime = std::min(deltaTime, 0.1f);
 
-        player.Update(input, deltaTime, kunai);
-        kunai.Update(deltaTime);
+        if (hitStopRemaining > 0.0f)
+        {
+            // 멈칫하는 동안은 게임 시간을 흘리지 않는다. 화면은 그대로 그린다.
+            hitStopRemaining -= deltaTime;
+        }
+        else
+        {
+            player.Update(input, deltaTime, kunai);
+            kunai.Update(deltaTime);
+
+            if (player.ConsumeImpact())
+            {
+                hitStopRemaining = HitStopTime;
+                shakeRemaining = ShakeTime;
+            }
+        }
         // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
         input.EndFrame();
+
+        // 흔들림은 남은 시간에 비례해 점점 약해진다. 픽셀아트라 정수 픽셀로만 흔든다.
+        float shakeX = 0.0f;
+        float shakeY = 0.0f;
+        if (shakeRemaining > 0.0f)
+        {
+            const float strength = ShakeStrength * (shakeRemaining / ShakeTime);
+            shakeX = std::round(shakeDirection(shakeRandom) * strength);
+            shakeY = std::round(shakeDirection(shakeRandom) * strength);
+            shakeRemaining -= deltaTime;
+        }
 
         if (!renderer.BeginFrame())
         {
@@ -248,6 +285,7 @@ int main()
         spriteRenderer.Begin(renderer.GetContext(),
                              static_cast<float>(renderer.GetBackBufferWidth()),
                              static_cast<float>(renderer.GetBackBufferHeight()));
+        spriteRenderer.SetCameraOffset(shakeX, shakeY);
         player.Draw(spriteRenderer);
         kunai.Draw(spriteRenderer);  // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
         spriteRenderer.End();

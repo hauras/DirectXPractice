@@ -14,6 +14,17 @@ struct UvRect
     float height = 1.0f;
 };
 
+// 그림에 덧입힐 색과 투명도. 기본값은 그림 그대로다.
+// 잔상(단색 실루엣)이나 서서히 사라지는 이펙트에 쓴다.
+struct SpriteTint
+{
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float fill = 0.0f;     // 0이면 원래 색, 1이면 (r, g, b) 단색
+    float opacity = 1.0f;  // 1이면 그대로, 0이면 안 보임
+};
+
 class SpriteRenderer
 {
 public:
@@ -26,8 +37,16 @@ public:
     bool Initialize(ID3D11Device* device);
     void Begin(ID3D11DeviceContext* deviceContext, float screenWidth, float screenHeight);
     void Draw(const Texture& texture, float x, float y, float width, float height,
-              bool flipX = false, const UvRect& uv = UvRect{}, float rotation = 0.0f);
+              bool flipX = false, const UvRect& uv = UvRect{}, float rotation = 0.0f,
+              const SpriteTint& tint = SpriteTint{});
     void End();
+
+    // 모든 Draw 위치에 더할 값. 화면 흔들림에 쓴다.
+    void SetCameraOffset(float x, float y)
+    {
+        cameraOffsetX = x;
+        cameraOffsetY = y;
+    }
     void Shutdown();
 
 private:
@@ -50,4 +69,6 @@ private:
     ID3D11DeviceContext* context = nullptr;
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
+    float cameraOffsetX = 0.0f;
+    float cameraOffsetY = 0.0f;
 };

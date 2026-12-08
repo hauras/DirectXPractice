@@ -24,6 +24,9 @@
     <ClCompile Include="src\main.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\DashEffects.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Kunai.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
@@ -46,6 +49,9 @@
     </ClInclude>
     <ClInclude Include="src\Core\Paths.h">
       <Filter>src\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\DashEffects.h">
+      <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Kunai.h">
       <Filter>src\Game</Filter>
@@ -82,7 +88,22 @@
     <CopyFileToFolders Include="assets\sprites\hero_run.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_throw.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_dash_slash.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_jump.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\petal.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\dash_streak.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
   </ItemGroup>

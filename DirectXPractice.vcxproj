@@ -163,6 +163,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Game\DashEffects.cpp" />
     <ClCompile Include="src\Game\Kunai.cpp" />
     <ClCompile Include="src\Game\Player.cpp" />
     <ClCompile Include="src\Graphics\Renderer.cpp" />
@@ -172,6 +173,7 @@
   <ItemGroup>
     <ClInclude Include="src\Core\Input.h" />
     <ClInclude Include="src\Core\Paths.h" />
+    <ClInclude Include="src\Game\DashEffects.h" />
     <ClInclude Include="src\Game\Kunai.h" />
     <ClInclude Include="src\Game\Player.h" />
     <ClInclude Include="src\Game\World.h" />
@@ -195,7 +197,22 @@
     <CopyFileToFolders Include="assets\sprites\hero_run.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_throw.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_dash_slash.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_jump.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\petal.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\dash_streak.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
   </ItemGroup>
