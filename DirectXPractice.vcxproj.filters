@@ -24,7 +24,28 @@
     <ClCompile Include="src\main.cpp">
       <Filter>src</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\CharacterBase.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\DashEffects.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Dust.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Core\Audio.cpp">
+      <Filter>src\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemy.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\PlumBurst.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\StaminaBar.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Level.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
     <ClCompile Include="src\Game\Kunai.cpp">
@@ -44,13 +65,31 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\Core\Audio.h">
+      <Filter>src\Core</Filter>
+    </ClInclude>
     <ClInclude Include="src\Core\Input.h">
       <Filter>src\Core</Filter>
     </ClInclude>
     <ClInclude Include="src\Core\Paths.h">
       <Filter>src\Core</Filter>
     </ClInclude>
+    <ClInclude Include="src\Game\CharacterBase.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
     <ClInclude Include="src\Game\DashEffects.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Dust.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemy.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\PlumBurst.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\StaminaBar.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Kunai.h">
@@ -59,7 +98,7 @@
     <ClInclude Include="src\Game\Player.h">
       <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\World.h">
+    <ClInclude Include="src\Game\Level.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Graphics\GraphicsLog.h">
@@ -97,13 +136,94 @@
     <CopyFileToFolders Include="assets\sprites\hero_jump.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_attack.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_double_jump.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\plum_mark.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\plum_burst.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\stamina_bar_frame.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\ui_white.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_glow.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_ring.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_streak.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\slash_vfx.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\dust.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_1.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_2.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_3.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_1.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_2.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_3.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_1.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_2.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_3.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\tile.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1.txt">
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\petal.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\dash_streak.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_walk.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_attack.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_hurt.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_dissolve.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\ink_claw.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
   </ItemGroup>

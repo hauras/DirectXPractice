@@ -162,26 +162,43 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\Game\CharacterBase.cpp" />
+    <ClCompile Include="src\Game\Enemy.cpp" />
+    <ClCompile Include="src\Game\PlumBurst.cpp" />
+    <ClCompile Include="src\Game\StaminaBar.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Game\DashEffects.cpp" />
+    <ClCompile Include="src\Game\Dust.cpp" />
+    <ClCompile Include="src\Core\Audio.cpp" />
     <ClCompile Include="src\Game\Kunai.cpp" />
+    <ClCompile Include="src\Game\Level.cpp" />
     <ClCompile Include="src\Game\Player.cpp" />
     <ClCompile Include="src\Graphics\Renderer.cpp" />
     <ClCompile Include="src\Graphics\SpriteRenderer.cpp" />
     <ClCompile Include="src\Graphics\Texture.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\Core\Audio.h" />
     <ClInclude Include="src\Core\Input.h" />
     <ClInclude Include="src\Core\Paths.h" />
+    <ClInclude Include="src\Core\ResourceIds.h" />
+    <ClInclude Include="src\Game\CharacterBase.h" />
     <ClInclude Include="src\Game\DashEffects.h" />
+    <ClInclude Include="src\Game\Dust.h" />
+    <ClInclude Include="src\Game\Enemy.h" />
+    <ClInclude Include="src\Game\PlumBurst.h" />
+    <ClInclude Include="src\Game\StaminaBar.h" />
     <ClInclude Include="src\Game\Kunai.h" />
     <ClInclude Include="src\Game\Player.h" />
-    <ClInclude Include="src\Game\World.h" />
+    <ClInclude Include="src\Game\Level.h" />
     <ClInclude Include="src\Graphics\GraphicsLog.h" />
     <ClInclude Include="src\Graphics\Renderer.h" />
     <ClInclude Include="src\Graphics\SpriteAnimation.h" />
     <ClInclude Include="src\Graphics\SpriteRenderer.h" />
     <ClInclude Include="src\Graphics\Texture.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="DirectXPractice.rc" />
   </ItemGroup>
   <ItemGroup>
     <!-- 셰이더는 실행할 때 exe 옆 shaders 폴더에서 읽어 컴파일한다 -->
@@ -206,13 +223,95 @@
     <CopyFileToFolders Include="assets\sprites\hero_jump.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_attack.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_double_jump.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\plum_mark.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\plum_burst.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\stamina_bar_frame.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\ui_white.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_glow.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_ring.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\fx_streak.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\slash_vfx.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\dust.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_1.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_2.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\enemy_hit_3.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_1.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_2.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\slash_3.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_1.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_2.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\footstep_3.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\tile.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1.txt">
+      <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
+      <FileType>Document</FileType>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\petal.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\dash_streak.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_walk.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_attack.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_hurt.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemy_grunt_dissolve.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\ink_claw.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
   </ItemGroup>

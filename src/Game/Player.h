@@ -1,34 +1,61 @@
 #pragma once
 #include <d3d11.h>
+#include "Core/Audio.h"
+#include "Game/CharacterBase.h"
 #include "Game/DashEffects.h"
+#include "Game/Dust.h"
 #include "Graphics/SpriteAnimation.h"
 #include "Graphics/Texture.h"
 
+class Enemy;
 class Input;
 class Kunai;
 class SpriteRenderer;
 
-// 주인공. 발 위치, 바라보는 방향, 지금 동작을 들고 있다.
+// 주인공. 발 위치와 바라보는 방향은 CharacterBase에 있고, 여기는 지금 동작을 들고 있다.
 // 입력을 받아 움직이고, 지금 동작에 맞는 스프라이트 프레임을 그린다.
-class Player
+// 복사 금지는 CharacterBase에서 이미 막았으므로 여기서 다시 쓰지 않는다.
+class Player : public CharacterBase
 {
 public:
-    Player() = default;
+    // 스프라이트 시트와 효과음을 불러온다. 그림을 못 불러오면 false.
+    // 소리는 못 불러와도 계속한다 (그 소리만 안 난다). audio는 Player보다 오래 살아 있어야 한다.
+    bool Initialize(ID3D11Device* device, Audio& audio);
 
-    Player(const Player&) = delete;
-    Player& operator=(const Player&) = delete;
-
-    // 스프라이트 시트를 불러온다. 실패하면 false.
-    bool Initialize(ID3D11Device* device);
-
-    // 입력으로 이동한다. 왼쪽 클릭은 kunai 던지기, R 키는 kunai 쪽으로 돌진이다.
+    // 입력으로 이동한다. 왼쪽 클릭은 칼 베기(3연타), 오른쪽 클릭은 kunai 던지기,
+    // R 키는 kunai 쪽으로 돌진이다.
     void Update(const Input& input, float deltaTime, Kunai& kunai);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
-    void SetFeetPosition(float x, float y)
+    // 화면 왼쪽 위의 세계 좌표. 마우스(화면 좌표)를 세계 좌표로 바꿀 때 쓴다.
+    void SetCamera(float x, float y)
     {
-        feetX = x;
-        feetY = y;
+        cameraX = x;
+        cameraY = y;
+    }
+
+    bool IsDashing() const { return state == State::Dash; }
+
+    // 칼이 맞는 칸이 된 순간의 칼 상자 (세계 좌표). hit = 몇 타인지 (0, 1, 2)
+    struct AttackBox
+    {
+        float left = 0.0f;
+        float top = 0.0f;
+        float right = 0.0f;
+        float bottom = 0.0f;
+        int hit = 0;
+    };
+    // 이번 프레임에 칼이 맞는 칸이 됐으면 칼 상자를 box에 담고 true를 한 번만 돌려준다.
+    // main이 이 상자와 적의 몸이 겹치는지 보고 맞힌다. (한 번 휘두를 때 한 번만 맞는다)
+    bool ConsumeAttackBox(AttackBox& box)
+    {
+        if (!attackBoxPending)
+        {
+            return false;
+        }
+        attackBoxPending = false;
+        box = pendingAttackBox;
+        return true;
     }
 
     // 돌진이 방금 도착했으면 true를 한 번만 돌려준다. main이 멈칫·화면 흔들림을 건다.
@@ -49,55 +76,95 @@ private:
         Dash,
         JumpSquat,  // 뛰기 전 웅크림
         Air,        // 공중 (점프, 돌진이 공중에서 끝남)
+        DoubleJump, // 2단 점프
         Land,       // 착지 순간
+        Attack,     // 칼 베기 3연타 중
     };
 
     void ChangeState(State newState);
-    void StartThrow(const Input& input);             // 왼쪽 클릭: 방향과 목표를 정하고 Throw 상태로
+    void StartAttackHit(const Input& input, int hit); // 왼쪽 클릭: hit번째 타(0~2)를 처음 칸부터 시작
+    void UpdateAttack(const Input& input, float deltaTime, Kunai& kunai); // Attack 상태일 때 매 프레임
+    void StartThrow(const Input& input);             // 오른쪽 클릭: 방향과 목표를 정하고 Throw 상태로
     void UpdateThrow(const Input& input, float deltaTime, Kunai& kunai); // Throw 상태일 때 매 프레임
     void ReleaseKunai(Kunai& kunai);                 // 던지기 3번 칸에서 쿠나이를 놓음
     void StartDash(const Kunai& kunai);              // R 키: 지금 쿠나이 위치를 목표로 Dash 상태로
+    void AimDashAtEnemy(const Enemy& enemy);         // 쿠나이가 박힌 적의 바로 앞(dashEnemySide 쪽)을 도착 지점으로
     void UpdateDash(float deltaTime, Kunai& kunai);  // Dash 상태일 때 매 프레임
-    void ApplyGravity(float deltaTime);              // 공중에 있으면 떨어뜨린다
     bool TryStartDash(const Input& input, Kunai& kunai); // R 키를 눌렀고 쿠나이가 있으면 멈추고 돌진
     int GetDashFrame() const;                        // 돌진 시간에 맞는 시트 칸 (0~3)
     int GetJumpFrame() const;                        // 점프 상태와 속도에 맞는 시트 칸 (0~5)
-    bool IsOnGround() const;                         // 발이 바닥에 닿아 있고 위로 뛰는 중이 아님
+    // 이동·충돌·중력(MoveBy, IsOnGround, ApplyGravity)은 CharacterBase에 있다.
 
     Texture idleTexture;
     Texture runTexture;
     Texture throwTexture;
     Texture dashTexture;
     Texture jumpTexture;
-
+    Texture attackTexture;
+    Texture doubleJumpTexture;
+    
     SpriteAnimation idleAnimation{4, 0.2f};   // PLAN.md "1. 대기"
     SpriteAnimation runAnimation{8, 0.08f};   // PLAN.md "2. 달리기"
-    SpriteAnimation throwAnimation{5, 0.06f, false};  // PLAN.md "3. 던지기", 반복 안 함
+    SpriteAnimation throwAnimation{6, 0.05f, false};  // PLAN.md "3. 던지기", 6칸 × 0.05초, 반복 안 함
     // PLAN.md "4. 돌진 베기". 칸마다 시간이 달라서 Update()는 안 쓰고,
     // GetDashFrame()이 고른 칸의 UV만 이걸로 구한다.
     SpriteAnimation dashAnimation{4, 0.05f, false};
     // PLAN.md "5. 점프·공중". 돌진처럼 칸은 GetJumpFrame()이 고르고 UV만 이걸로 구한다.
     SpriteAnimation jumpAnimation{6, 0.05f, false};
+    SpriteAnimation doubleJumpAnimation{6, 0.05f, false};
+    // PLAN.md "8. 기본 베기 3연타". 칸마다 시간이 달라서 칸은 UpdateAttack()이 넘기고 UV만 이걸로 구한다.
+    SpriteAnimation attackAnimation{11, 0.05f, false};
 
     State state = State::Idle;
-    float feetX = 0.0f;
-    float feetY = 0.0f;
-    bool facingLeft = false;
+    float cameraX = 0.0f;
+    float cameraY = 0.0f;
     float stateTime = 0.0f;      // 지금 상태가 된 뒤 지난 시간 (점프 웅크림·착지 길이에 쓴다)
 
     float throwTargetX = 0.0f;   // 클릭한 순간의 마우스 위치 (쿠나이가 날아갈 곳)
     float throwTargetY = 0.0f;
     bool kunaiReleased = false;  // 이번 던지기에서 쿠나이를 이미 놓았는지
 
+    int attackHit = 0;           // 지금 몇 번째 타인지 (0~2)
+    int attackFrame = 0;         // 공격 시트에서 지금 보여 주는 칸 (0~10)
+    float attackFrameTime = 0.0f; // 지금 칸을 보여 준 시간
+    bool attackQueued = false;   // 이번 타 중에 다음 타를 미리 눌러 뒀는지
+    bool slashSpawned = false;   // 이번 타의 베기 궤적을 이미 띄웠는지
+
+    // 지금 베기 궤적을 그린다. behind면 캐릭터 뒤에 깔 부분, 아니면 앞에 그릴 부분만.
+    void DrawSlash(SpriteRenderer& spriteRenderer, bool behind) const;
+
+    // 베기 궤적 (slash_vfx.png, 가로 4 × 세로 3칸: 줄 = 타, 칸 = 시작 → 가득 → 흩어짐 → 사라짐).
+    // 띄운 자리에 그대로 남아서 흐려진다. 주인공이 움직여도 따라가지 않는다.
+    Texture slashTexture;
+    bool slashActive = false;
+    int slashRow = 0;            // 몇 번째 타의 궤적인지 (0~2)
+    float slashTime = 0.0f;      // 띄운 뒤 지난 시간
+    float slashFeetX = 0.0f;     // 띄운 순간의 발 위치와 방향
+    float slashFeetY = 0.0f;
+    bool slashFacingLeft = false;
+    bool canDoubleJump = false;  // 지금 2단 점프를 쓸 수 있는지 (땅에 닿거나 돌진이 도착하면 다시 생긴다)
+    
     float dashStartX = 0.0f;     // 돌진을 시작한 발 위치
     float dashStartY = 0.0f;
     float dashTargetX = 0.0f;    // 돌진을 누른 순간 정한 도착 지점 (발 위치)
     float dashTargetY = 0.0f;
     float dashDuration = 0.0f;   // 출발점에서 목표까지 날아가는 데 걸리는 시간
+    float dashEnemySide = 0.0f;  // 적에게 돌진할 때 적의 어느 쪽에 설지 (-1 왼쪽, +1 오른쪽). 0이면 적이 아닌 곳으로 돌진
+    bool attackBoxPending = false;  // 칼 상자를 만들었는데 main이 아직 안 가져갔는지
+    AttackBox pendingAttackBox;
     bool impactPending = false;  // 도착했는데 main이 아직 멈칫을 안 걸었는지
     DashEffects dashEffects;     // 잔상, 빛줄기, 꽃잎
+    Dust dust;                   // 발밑 먼지 (달리기 발 디딤, 점프, 착지, 돌진 출발)
+
+    // 효과음 (assets/sounds). 어디서 받았는지는 assets/sounds/SOURCES.md
+    // 지금은 베기 3연타와 달리기 발소리에만 붙어 있다.
+    Audio* audio = nullptr;
+    Audio::SoundId slashSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
+    // 달리기 발소리 3개를 돌아가며 튼다. 같은 소리가 연달아 나지 않아 덜 기계적으로 들린다.
+    Audio::SoundId footstepSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
+    int nextFootstep = 0;
+    void PlaySound(Audio::SoundId sound, float volume = 1.0f, float pitch = 1.0f);
     float dashAngle = 0.0f;      // 날아가는 칸(2·3번)을 기울일 각도 (라디안)
     float dashTime = 0.0f;       // 돌진 시작(또는 도착) 뒤 지난 시간
     bool dashArrived = false;    // 목표에 닿아 4번 칸(도착)을 보여 주는 중인지
-    float velocityY = 0.0f;      // 떨어지는 속도 (초당 픽셀, 아래가 +)
 };

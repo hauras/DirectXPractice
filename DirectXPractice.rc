@@ -1,0 +1,3 @@
+#include "src/Core/ResourceIds.h"
+
+IDC_KUNAI_CURSOR CURSOR "assets\\sprites\\kunai_cursor.cur"
