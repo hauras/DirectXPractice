@@ -4,13 +4,14 @@
 #include <cmath>
 #include <cstdio>
 #include "Core/Paths.h"
+#include "Game/CharacterBase.h"
 
 namespace
 {
-    // 캐릭터 스프라이트 규격. Player.cpp와 같은 값이다 (PLAN.md "게임용 스프라이트 규격").
-    constexpr float FrameSize = 192.0f;
-    constexpr float PivotX = 96.0f;
-    constexpr float PivotY = 176.0f;
+    // 잔상은 캐릭터 그림을 그대로 쓰므로 캐릭터 스프라이트 규격을 따른다.
+    constexpr float FrameSize = CharacterBase::FrameSize;
+    constexpr float PivotX = CharacterBase::PivotX;
+    constexpr float PivotY = CharacterBase::PivotY;
     constexpr float BodyCenterY = 56.0f;   // 발에서 몸 가운데까지 (빛줄기·꽃잎 높이)
 
     // 잔상: 연보라 단색 실루엣이 지나간 길에 일정한 간격으로 남았다가 흐려진다.

@@ -226,7 +226,25 @@ bool SpriteRenderer::CreateStates(ID3D11Device* device)
         LogFailure("CreateBlendState (alpha)", result);
         return false;
     }
+
+    // 더하기 블렌딩: final = src * srcAlpha + dest. 밑 색을 지우지 않고 빛을 더한다.
+    target.DestBlend = D3D11_BLEND_ONE;
+    target.DestBlendAlpha = D3D11_BLEND_ONE;
+    result = device->CreateBlendState(&blendDesc, additiveBlend.ReleaseAndGetAddressOf());
+    if (FAILED(result))
+    {
+        LogFailure("CreateBlendState (additive)", result);
+        return false;
+    }
     return true;
+}
+
+void SpriteRenderer::SetAdditive(bool additive)
+{
+    if (context)
+    {
+        context->OMSetBlendState(additive ? additiveBlend.Get() : alphaBlend.Get(), nullptr, 0xFFFFFFFF);
+    }
 }
 
 void SpriteRenderer::Begin(ID3D11DeviceContext* deviceContext, float width, float height)
@@ -286,6 +304,7 @@ void SpriteRenderer::Shutdown()
 {
     context = nullptr;
     alphaBlend.Reset();
+    additiveBlend.Reset();
     pointSampler.Reset();
     pixelShader.Reset();
     inputLayout.Reset();

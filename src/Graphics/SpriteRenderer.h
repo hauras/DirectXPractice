@@ -41,6 +41,10 @@ public:
               const SpriteTint& tint = SpriteTint{});
     void End();
 
+    // true면 이후 Draw가 "더하기"로 그려진다: 밑의 색에 그림 색을 더해서 겹칠수록 밝아진다.
+    // 빛·불꽃 이펙트용. 다 그렸으면 false로 돌려 놓는다. Begin은 항상 false(보통 그리기)로 시작한다.
+    void SetAdditive(bool additive);
+
     // 모든 Draw 위치에 더할 값. 화면 흔들림에 쓴다.
     void SetCameraOffset(float x, float y)
     {
@@ -64,6 +68,7 @@ private:
     ComPtr<ID3D11PixelShader> pixelShader;
     ComPtr<ID3D11SamplerState> pointSampler;
     ComPtr<ID3D11BlendState> alphaBlend;
+    ComPtr<ID3D11BlendState> additiveBlend;
 
     // Valid only between Begin() and End(). Not owned.
     ID3D11DeviceContext* context = nullptr;

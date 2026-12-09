@@ -1,0 +1,212 @@
+#include "Core/Audio.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include "Core/Paths.h"
+
+#pragma comment(lib, "xaudio2.lib")
+
+namespace
+{
+    // 모든 소리가 맞춰야 하는 형식: 모노, 44.1kHz, 16비트 PCM
+    constexpr WORD Channels = 1;
+    constexpr DWORD SampleRate = 44100;
+    constexpr WORD BitsPerSample = 16;
+
+    WAVEFORMATEX MakeFormat()
+    {
+        WAVEFORMATEX format{};
+        format.wFormatTag = WAVE_FORMAT_PCM;
+        format.nChannels = Channels;
+        format.nSamplesPerSec = SampleRate;
+        format.wBitsPerSample = BitsPerSample;
+        format.nBlockAlign = static_cast<WORD>(Channels * BitsPerSample / 8);
+        format.nAvgBytesPerSec = SampleRate * format.nBlockAlign;
+        return format;
+    }
+
+    std::uint32_t ReadU32(const BYTE* p)
+    {
+        return p[0] | (p[1] << 8) | (p[2] << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
+    }
+
+    std::uint16_t ReadU16(const BYTE* p)
+    {
+        return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
+    }
+}
+
+Audio::~Audio()
+{
+    // 재생기를 먼저 없애야 소리 데이터(sounds)를 읽는 도중에 지워지지 않는다.
+    for (IXAudio2SourceVoice*& voice : voices)
+    {
+        if (voice)
+        {
+            voice->DestroyVoice();
+            voice = nullptr;
+        }
+    }
+    if (masteringVoice)
+    {
+        masteringVoice->DestroyVoice();
+        masteringVoice = nullptr;
+    }
+    engine.Reset();
+}
+
+bool Audio::Initialize()
+{
+    HRESULT result = XAudio2Create(engine.GetAddressOf(), 0, XAUDIO2_DEFAULT_PROCESSOR);
+    if (FAILED(result))
+    {
+        fprintf(stderr, "[Audio] XAudio2Create failed (HRESULT 0x%08X). No sound.\n",
+                static_cast<unsigned>(result));
+        engine.Reset();
+        return false;
+    }
+
+    // 스피커로 나가는 마지막 출구. 소리 장치가 없으면 여기서 실패한다.
+    result = engine->CreateMasteringVoice(&masteringVoice);
+    if (FAILED(result))
+    {
+        fprintf(stderr, "[Audio] CreateMasteringVoice failed (HRESULT 0x%08X). No sound.\n",
+                static_cast<unsigned>(result));
+        engine.Reset();
+        return false;
+    }
+
+    // 형식이 모두 같으므로 재생기를 미리 만들어 켜 둔다. 재생은 데이터를 넣기만 하면 된다.
+    const WAVEFORMATEX format = MakeFormat();
+    for (IXAudio2SourceVoice*& voice : voices)
+    {
+        result = engine->CreateSourceVoice(&voice, &format);
+        if (FAILED(result))
+        {
+            fprintf(stderr, "[Audio] CreateSourceVoice failed (HRESULT 0x%08X).\n",
+                    static_cast<unsigned>(result));
+            voice = nullptr;
+            continue;
+        }
+        voice->Start();
+    }
+    return true;
+}
+
+Audio::SoundId Audio::Load(const wchar_t* fileName)
+{
+    const std::wstring path = GetExecutableDirectory() + L"assets\\sounds\\" + fileName;
+    std::ifstream file(path, std::ios::binary);
+    if (!file)
+    {
+        fprintf(stderr, "[Audio] Failed to open %ls.\n", fileName);
+        return InvalidSound;
+    }
+    const std::vector<BYTE> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    // WAV 파일: "RIFF" 머리 뒤에 "fmt "(형식)와 "data"(소리) 덩어리가 이어진다.
+    // 그 사이에 다른 덩어리(LIST 등)가 끼어 있을 수 있으므로 하나씩 건너뛰며 찾는다.
+    if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) != 0 ||
+        std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
+    {
+        fprintf(stderr, "[Audio] %ls is not a WAV file.\n", fileName);
+        return InvalidSound;
+    }
+
+    bool formatOk = false;
+    const BYTE* data = nullptr;
+    std::uint32_t dataSize = 0;
+    std::size_t offset = 12;
+    while (offset + 8 <= bytes.size())
+    {
+        const BYTE* chunk = bytes.data() + offset;
+        const std::uint32_t size = ReadU32(chunk + 4);
+        const BYTE* body = chunk + 8;
+        if (offset + 8 + size > bytes.size())
+        {
+            break;  // 덩어리 크기가 파일보다 크면 깨진 파일
+        }
+
+        if (std::memcmp(chunk, "fmt ", 4) == 0 && size >= 16)
+        {
+            const WORD tag = ReadU16(body);
+            const WORD channels = ReadU16(body + 2);
+            const DWORD rate = ReadU32(body + 4);
+            const WORD bits = ReadU16(body + 14);
+            formatOk = tag == WAVE_FORMAT_PCM && channels == Channels &&
+                       rate == SampleRate && bits == BitsPerSample;
+            if (!formatOk)
+            {
+                fprintf(stderr, "[Audio] %ls must be mono 44100Hz 16-bit PCM "
+                        "(got tag %u, %u ch, %lu Hz, %u bit).\n",
+                        fileName, tag, channels, static_cast<unsigned long>(rate), bits);
+                return InvalidSound;
+            }
+        }
+        else if (std::memcmp(chunk, "data", 4) == 0)
+        {
+            data = body;
+            dataSize = size;
+        }
+
+        // 덩어리 크기가 홀수면 1바이트를 채워 두므로 짝수로 맞춰 건너뛴다.
+        offset += 8 + size + (size & 1);
+    }
+
+    if (!formatOk || !data || dataSize == 0)
+    {
+        fprintf(stderr, "[Audio] %ls has no usable fmt/data chunk.\n", fileName);
+        return InvalidSound;
+    }
+
+    sounds.emplace_back(data, data + dataSize);
+    return static_cast<SoundId>(sounds.size() - 1);
+}
+
+void Audio::Play(SoundId sound, float volume, float pitch, float pitchJitter)
+{
+    if (!engine || sound < 0 || sound >= static_cast<SoundId>(sounds.size()))
+    {
+        return;
+    }
+
+    // 지금 아무것도 틀고 있지 않은 재생기를 찾는다. 다 바쁘면 이번 소리는 건너뛴다.
+    IXAudio2SourceVoice* freeVoice = nullptr;
+    for (IXAudio2SourceVoice* voice : voices)
+    {
+        if (!voice)
+        {
+            continue;
+        }
+        XAUDIO2_VOICE_STATE state{};
+        voice->GetState(&state, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+        if (state.BuffersQueued == 0)
+        {
+            freeVoice = voice;
+            break;
+        }
+    }
+    if (!freeVoice)
+    {
+        return;
+    }
+
+    if (pitchJitter > 0.0f)
+    {
+        pitch *= std::uniform_real_distribution<float>(1.0f - pitchJitter, 1.0f + pitchJitter)(random);
+    }
+
+    const std::vector<BYTE>& samples = sounds[sound];
+    XAUDIO2_BUFFER buffer{};
+    buffer.AudioBytes = static_cast<UINT32>(samples.size());
+    buffer.pAudioData = samples.data();
+    buffer.Flags = XAUDIO2_END_OF_STREAM;
+
+    freeVoice->SetVolume(volume);
+    freeVoice->SetFrequencyRatio(pitch);
+    freeVoice->SubmitSourceBuffer(&buffer);
+}

@@ -5,13 +5,14 @@
 #include <cstdio>
 #include "Core/Input.h"
 #include "Core/Paths.h"
+#include "Game/Enemy.h"
 #include "Game/Kunai.h"
-#include "Game/World.h"
+#include "Game/Level.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
 {
-    constexpr float MoveSpeed = 240.0f;  // 초당 이동 픽셀
+    constexpr float MoveSpeed = 400.0f;  // 초당 이동 픽셀. 앞으로 숙인 새 달리기에 맞춰 240에서 올렸다
     constexpr int DashKey = 'R';         // 돌진 키
     constexpr int JumpKey = VK_SPACE;    // 점프 키
 
@@ -21,13 +22,14 @@ namespace
     constexpr float TakeoffShowTime = 0.08f;  // 뛰어오른 직후 2번 칸(박차고 오름)을 보여 주는 시간
     constexpr float PeakSpeedBand = 180.0f;   // 위아래 속도가 이보다 작으면 꼭대기(4번 칸)로 본다
     constexpr float LandTime = 0.08f;         // 6번 칸(착지)
+    constexpr float DoubleJumpSpeed = 670.0f; // 2단 점프 위 속도. 첫 점프(800)보다 약해서 높이 약 70%
+    constexpr float DoubleJumpTime = 0.3f;    // 한 바퀴 그림 6칸 × 0.05초
+    // 던지기 4번 칸(팔을 쭉 뻗은 칸)에서 쿠나이가 나오는 손 위치 (발 기준). PLAN.md "3. 던지기"
+    constexpr float HandOffsetX = 60.0f;  // 바라보는 쪽으로
+    constexpr float HandOffsetY = -66.0f; // 위로
 
-    // 던지기 3번 칸에서 쿠나이가 나오는 손 위치 (발 기준). PLAN.md "3. 던지기"
-    constexpr float HandOffsetX = 65.0f;  // 바라보는 쪽으로
-    constexpr float HandOffsetY = -53.0f; // 위로
-
-    // 던지기 시트에서 쿠나이를 놓는 칸 (0부터 센다. 그림의 3번 칸)
-    constexpr int ThrowReleaseFrame = 2;
+    // 던지기 시트에서 쿠나이를 놓는 칸 (0부터 센다. 그림의 4번 칸)
+    constexpr int ThrowReleaseFrame = 3;
 
     // 돌진 (PLAN.md "4. 돌진 베기")
     // 거의 순간이동처럼 보이게 아주 빠르게 간다. 빈 길은 잔상과 빛줄기가 채운다.
@@ -38,27 +40,56 @@ namespace
     constexpr float DashSwingTime = 0.05f;    // 2·3번 칸을 번갈아 보여 주는 간격
     constexpr float DashArriveTime = 0.12f;   // 4번 칸(도착)
     constexpr float KunaiToFeetY = 56.0f;     // 쿠나이 위치에 몸 가운데가 오도록 발을 이만큼 아래에 둔다
-    constexpr float MinFeetY = 128.0f;        // 발이 이보다 위면 머리가 천장(y=0)을 뚫는다
     constexpr float MaxDashTilt = 1.05f;      // 날아가는 칸을 기울이는 최대 각도 (약 60도)
+    constexpr float DashFinishTimeout = 0.15f; // 벽에 걸려 목표에 못 가도 이 시간이 지나면 도착으로 친다
 
-    // 중력
-    constexpr float Gravity = 2000.0f;        // 초당 속도 증가량 (픽셀/초²)
-    constexpr float MaxFallSpeed = 1200.0f;   // 너무 빨라지지 않게 막는 최대 낙하 속도
+    // 칼 베기 3연타 (PLAN.md "8. 기본 베기 3연타"). 시트 11칸을 세 타가 나눠 쓴다.
+    // 칸마다 보여 주는 시간 (초)
+    constexpr float AttackFrameTimes[11] = {
+        0.04f, 0.06f, 0.06f, 0.08f,  // 1타 찌르기: 0~3
+        0.05f, 0.06f, 0.08f,         // 2타 올려 베기: 4~6
+        0.08f, 0.07f, 0.10f, 0.10f,  // 3타 내려 베기: 7~10 (10은 칼 넣기)
+    };
+    constexpr int AttackFirstFrame[3] = {0, 4, 7};   // 타마다 시작 칸
+    constexpr int AttackActiveFrame[3] = {1, 5, 8};  // 타마다 칼이 맞는 칸. 이 칸이 되는 순간 칼 상자로 적을 맞힌다
+    // 칼 상자 (발 기준, 오른쪽을 볼 때). 화면에 보이는 베기 궤적(slash_vfx, 0.75배)과 맞췄다.
+    //   1타 가로 베기: 앞으로 길게, 허리~가슴 높이 / 2타 올려 베기: 머리 위까지 높게
+    //   3타 링: 몸 둘레를 한 바퀴 돌아서 앞뒤 양쪽을 다 벤다
+    constexpr float AttackBoxFront[3] = {130.0f, 120.0f, 130.0f};  // 발에서 앞으로 얼마나
+    constexpr float AttackBoxBack[3] = {10.0f, 20.0f, 130.0f};     // 발에서 뒤로 얼마나
+    constexpr float AttackBoxHeight[3] = {120.0f, 200.0f, 110.0f}; // 발에서 위로 얼마나
+    constexpr float AttackBoxBelow = 4.0f;                         // 발보다 조금 아래까지 (땅에 선 적의 발에 닿게)
+    constexpr int AttackLastFrame[3] = {3, 6, 10};   // 타마다 마지막 칸
+    constexpr int AttackHitCount = 3;
+    // 베는 칸까지 앞으로 조금 미끄러진다. 그림이 이미 앞발을 내딛고 있어서 작게 준다.
+    constexpr float AttackStepSpeed = 300.0f;
 
-    // 스프라이트 규격 (PLAN.md "게임용 스프라이트 규격")
-    constexpr float FrameSize = 192.0f;
-    constexpr float PivotX = 96.0f;   // 칸 안에서 발 중심의 x
-    constexpr float PivotY = 176.0f;  // 칸 안에서 발바닥의 y
+    // 베기 궤적 (slash_vfx.png = 시안 hero-sword-slash-vfx-v4.png).
+    // 384칸이 가로 4 × 세로 3 (시안 hero-sword-slash-vfx-384-v2-clear.png).
+    // 줄 = 타 (1타 가로 베기, 2타 올려 베기, 3타 몸을 감는 링), 칸 = 가장 굵음 → 얇아짐 → 조각 → 꽃잎
+    // 그림은 칸의 (192, 330)에 발이 있는 키 128 캐릭터를 기준으로 그려져 있다.
+    constexpr float SlashCellSize = 384.0f;
+    constexpr int SlashColumns = 4;
+    constexpr int SlashRows = 3;
+    constexpr float SlashFrameTimes[SlashColumns] = {0.03f, 0.05f, 0.05f, 0.06f};
+    // 오프셋 = 오른쪽을 볼 때 칸 왼쪽 위가 발에서 떨어진 거리. 기본은 (-192, -330).
+    // 1타는 칼을 따라가게 앞으로 80, 위로 20. 2타는 앞으로 50. (공격 그림 위에 얹어 보고 맞췄다)
+    constexpr float SlashOffsetX[SlashRows] = {-112.0f, -142.0f, -192.0f};
+    constexpr float SlashOffsetY[SlashRows] = {-350.0f, -330.0f, -330.0f};
+    // 칸에서 이 높이(px)보다 위는 캐릭터 뒤, 아래는 앞에 그린다.
+    // 1타 = 0 (전부 앞), 2타 = 384 (전부 뒤, 칼이 몸 뒤에서 돌아 나오는 느낌),
+    // 3타 = 링의 가운데 높이 260 (링 윗부분은 몸 뒤로, 아랫부분은 몸 앞으로 지나가서 몸을 감는 것처럼 보인다)
+    constexpr float SlashSplitY[SlashRows] = {0.0f, 384.0f, 260.0f};
+    // 그릴 때 크기. 원래 크기(1)는 화면 높이의 40%까지 가려서 줄였다. 발을 기준으로 줄어서 위치는 그대로 따라간다.
+    constexpr float SlashScale[SlashRows] = {0.75f, 0.75f, 0.75f};
 
-    bool LoadSprite(Texture& texture, ID3D11Device* device, const wchar_t* fileName)
-    {
-        if (!texture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\" + fileName))
-        {
-            fprintf(stderr, "[Player] Failed to load %ls.\n", fileName);
-            return false;
-        }
-        return true;
-    }
+    // 발밑 먼지 (dust.png). 달리기 시트에서 발이 땅을 딛는 칸 (0부터 센다)
+    constexpr int RunStepFrameA = 0;
+    constexpr int RunStepFrameB = 4;
+    constexpr float RunDustBehind = 20.0f;  // 달릴 때 먼지는 발보다 이만큼 뒤에서 피어난다
+    constexpr float LandDustSpread = 12.0f; // 착지 먼지 두 개를 발에서 좌우로 벌리는 거리
+
+    // 충돌 상자(가로 32, 세로 96)와 중력은 CharacterBase에 있다.
 
     float Clamp(float value, float low, float high)
     {
@@ -66,20 +97,42 @@ namespace
     }
 }
 
-bool Player::Initialize(ID3D11Device* device)
+bool Player::Initialize(ID3D11Device* device, Audio& newAudio)
 {
+    // 소리는 없어도 게임은 되므로 실패해도 넘어간다. (Load가 이유를 로그에 남긴다.)
+    audio = &newAudio;
+    slashSounds[0] = audio->Load(L"slash_1.wav");
+    slashSounds[1] = audio->Load(L"slash_2.wav");
+    slashSounds[2] = audio->Load(L"slash_3.wav");
+    footstepSounds[0] = audio->Load(L"footstep_1.wav");
+    footstepSounds[1] = audio->Load(L"footstep_2.wav");
+    footstepSounds[2] = audio->Load(L"footstep_3.wav");
+
     return LoadSprite(idleTexture, device, L"hero_idle.png") &&
            LoadSprite(runTexture, device, L"hero_run.png") &&
            LoadSprite(throwTexture, device, L"hero_throw.png") &&
            LoadSprite(dashTexture, device, L"hero_dash_slash.png") &&
            LoadSprite(jumpTexture, device, L"hero_jump.png") &&
-           dashEffects.Initialize(device);
+           LoadSprite(doubleJumpTexture, device, L"hero_double_jump.png") &&
+           LoadSprite(attackTexture, device, L"hero_attack.png") &&
+           LoadSprite(slashTexture, device, L"slash_vfx.png") &&
+           dashEffects.Initialize(device) &&
+           dust.Initialize(device);
 }
 
 void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
 {
     // 이펙트는 동작과 상관없이 계속 흐려지고 흩날린다.
     dashEffects.Update(deltaTime);
+    dust.Update(deltaTime);
+    if (slashActive)
+    {
+        slashTime += deltaTime;
+        if (slashTime >= SlashFrameTimes[0] + SlashFrameTimes[1] + SlashFrameTimes[2] + SlashFrameTimes[3])
+        {
+            slashActive = false;
+        }
+    }
 
     // 던지는 동안은 이동하지 않고 던지기만 진행한다.
     if (state == State::Throw)
@@ -92,6 +145,13 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
     if (state == State::Dash)
     {
         UpdateDash(deltaTime, kunai);
+        return;
+    }
+
+    // 베는 동안은 걷지 않고 베기만 진행한다.
+    if (state == State::Attack)
+    {
+        UpdateAttack(input, deltaTime, kunai);
         return;
     }
 
@@ -119,18 +179,30 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
         facingLeft = false;
     }
 
-    feetX += moveDirection * MoveSpeed * deltaTime;
-    // 발이 화면 밖으로 나가지 않게 막는다.
-    feetX = Clamp(feetX, 0.0f, World::Width);
+    // 벽이 있으면 그 앞에서 멈춘다.
+    MoveBy(moveDirection * MoveSpeed * deltaTime, 0.0f);
 
     // 점프했거나 벽·천장 쿠나이로 돌진했다면 공중이므로 떨어진다.
     ApplyGravity(deltaTime);
     stateTime += deltaTime;
 
-    if (input.WasLeftClicked())
+    // 땅에 닿으면 2단 점프를 다시 쓸 수 있다.
+    if (IsOnGround())
+    {
+        canDoubleJump = true;
+    }
+
+    if (input.WasRightClicked())
     {
         StartThrow(input);
         // 아래의 상태 전환이 방금 바꾼 Throw 상태를 덮어쓰지 않게 바로 끝낸다.
+        return;
+    }
+
+    // 웅크림 중(막 뛰려는 순간)만 빼고 땅에서도 공중에서도 벨 수 있다.
+    if (input.WasLeftClicked() && state != State::JumpSquat)
+    {
+        StartAttackHit(input, 0);
         return;
     }
 
@@ -139,6 +211,15 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
     if (canJump && IsOnGround() && input.WasPressed(JumpKey))
     {
         ChangeState(State::JumpSquat);
+        return;
+    }
+    // 공중에서 한 번 더 뛴다 (2단 점프). 앞으로 한 바퀴 돌면서 첫 점프보다 조금 낮게 오른다.
+    if (state == State::Air && canDoubleJump && input.WasPressed(JumpKey))
+    {
+        canDoubleJump = false;          // 이번 공중에서는 다 썼다
+        velocityY = -DoubleJumpSpeed;   // 떨어지던 중이어도 위로 다시 튀어 오른다
+        ChangeState(State::DoubleJump);
+        dust.Spawn(feetX, feetY, facingLeft);
         return;
     }
 
@@ -156,12 +237,33 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
         {
             velocityY = -JumpSpeed;
             ChangeState(State::Air);
+            // 박차고 오른 자리에 먼지. 바라보는 반대쪽(뒤)으로 흘러간다.
+            dust.Spawn(feetX, feetY, facingLeft);
         }
         break;
     case State::Air:
         if (IsOnGround())
         {
             ChangeState(State::Land);
+            // 착지하면 먼지가 양옆으로 퍼진다. 그림은 왼쪽으로 흐르므로 오른쪽 것만 뒤집는다.
+            dust.Spawn(feetX - LandDustSpread, feetY, false);
+            dust.Spawn(feetX + LandDustSpread, feetY, true);
+        }
+        break;
+    case State::DoubleJump:
+        if (IsOnGround())
+        {
+            // 한 바퀴를 다 돌기 전에 낮은 발판에 닿을 수도 있다.
+            ChangeState(State::Land);
+            dust.Spawn(feetX - LandDustSpread, feetY, false);
+            dust.Spawn(feetX + LandDustSpread, feetY, true);
+        }
+        else if (stateTime >= DoubleJumpTime)
+        {
+            ChangeState(State::Air);
+            // ChangeState가 stateTime을 0으로 되돌리는데, 아직 위로 오르는 중이라
+            // GetJumpFrame()이 "박차고 오름" 칸을 다시 고른다. 그 칸을 건너뛰게 시간을 넘겨 둔다.
+            stateTime = TakeoffShowTime;
         }
         break;
     case State::Land:
@@ -178,16 +280,26 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
     {
         idleAnimation.Update(deltaTime);
     }
+    else if (state == State::DoubleJump)
+    {
+        doubleJumpAnimation.Update(deltaTime);
+    }
     else if (state == State::Run)
     {
+        const int previousFrame = runAnimation.GetFrame();
         runAnimation.Update(deltaTime);
-    }
-}
+        // 발이 땅을 딛는 칸으로 막 넘어갔으면 발 뒤에 먼지를 하나 남긴다.
+        const int frame = runAnimation.GetFrame();
+        if (frame != previousFrame && (frame == RunStepFrameA || frame == RunStepFrameB))
+        {
+            const float facing = facingLeft ? -1.0f : 1.0f;
+            dust.Spawn(feetX - facing * RunDustBehind, feetY, facingLeft);
 
-bool Player::IsOnGround() const
-{
-    // 위로 튀어 오르는 순간(속도가 위쪽)은 아직 바닥 높이여도 땅에 있는 게 아니다.
-    return feetY >= World::GroundY && velocityY >= 0.0f;
+            // 먼지와 같은 순간에 발소리.
+            PlaySound(footstepSounds[nextFootstep]);
+            nextFootstep = (nextFootstep + 1) % 3;
+        }
+    }
 }
 
 int Player::GetJumpFrame() const
@@ -220,47 +332,96 @@ int Player::GetJumpFrame() const
 
 void Player::Draw(SpriteRenderer& spriteRenderer) const
 {
-    // 픽셀아트가 흔들리지 않게 그리는 위치는 정수 픽셀로 맞춘다.
-    const float drawX = std::round(feetX - PivotX);
-    const float drawY = std::round(feetY - PivotY);
-
     // 빛줄기와 잔상은 캐릭터 뒤에 깔린다.
     dashEffects.DrawBehind(spriteRenderer, dashTexture);
+    // 먼지는 발에 가려지도록 캐릭터 뒤에 깐다.
+    dust.Draw(spriteRenderer);
 
+    // 베기 궤적 중 캐릭터 뒤에 깔 부분 (2타 전부, 3타 링 윗부분).
+    // 머리·몸에 겹치는 부분이 가려져서 칼이 몸 뒤에서 돌아 나오는 것처럼 보인다.
+    DrawSlash(spriteRenderer, true);
+
+    // 발 위치에 맞춰 그리는 건 CharacterBase::DrawFrame이 한다. 여기서는 그림과 칸만 고른다.
     switch (state)
     {
     case State::Idle:
-        spriteRenderer.Draw(idleTexture, drawX, drawY, FrameSize, FrameSize,
-                            facingLeft, idleAnimation.GetUvRect());
+        DrawFrame(spriteRenderer, idleTexture, idleAnimation.GetUvRect());
         break;
     case State::Run:
-        spriteRenderer.Draw(runTexture, drawX, drawY, FrameSize, FrameSize,
-                            facingLeft, runAnimation.GetUvRect());
+        DrawFrame(spriteRenderer, runTexture, runAnimation.GetUvRect());
         break;
     case State::Throw:
-        spriteRenderer.Draw(throwTexture, drawX, drawY, FrameSize, FrameSize,
-                            facingLeft, throwAnimation.GetUvRect());
+        DrawFrame(spriteRenderer, throwTexture, throwAnimation.GetUvRect());
         break;
     case State::Dash:
     {
         const int frame = GetDashFrame();
         // 땅을 딛는 1·4번은 똑바로, 날아가는 2·3번만 돌진 방향으로 기울인다.
         const bool flying = (frame == 1 || frame == 2);
-        spriteRenderer.Draw(dashTexture, drawX, drawY, FrameSize, FrameSize,
-                            facingLeft, dashAnimation.GetUvRectOf(frame),
-                            flying ? dashAngle : 0.0f);
+        DrawFrame(spriteRenderer, dashTexture, dashAnimation.GetUvRectOf(frame),
+                  flying ? dashAngle : 0.0f);
         break;
     }
     case State::JumpSquat:
     case State::Air:
     case State::Land:
-        spriteRenderer.Draw(jumpTexture, drawX, drawY, FrameSize, FrameSize,
-                            facingLeft, jumpAnimation.GetUvRectOf(GetJumpFrame()));
+        DrawFrame(spriteRenderer, jumpTexture, jumpAnimation.GetUvRectOf(GetJumpFrame()));
+        break;
+    case State::DoubleJump:
+        DrawFrame(spriteRenderer, doubleJumpTexture, doubleJumpAnimation.GetUvRect());
+        break;
+    case State::Attack:
+        DrawFrame(spriteRenderer, attackTexture, attackAnimation.GetUvRectOf(attackFrame));
         break;
     }
 
+    // 베기 궤적 중 캐릭터 앞에 그릴 부분 (1타 전부, 3타 링 아랫부분).
+    DrawSlash(spriteRenderer, false);
+
     // 꽃잎은 캐릭터 앞에서 흩날린다.
     dashEffects.DrawFront(spriteRenderer);
+}
+
+void Player::DrawSlash(SpriteRenderer& spriteRenderer, bool behind) const
+{
+    if (!slashActive)
+    {
+        return;
+    }
+
+    // 칸에서 이번에 그릴 세로 범위. 나누는 줄 위쪽은 캐릭터 뒤, 아래쪽은 앞에 그린다.
+    const float split = SlashSplitY[slashRow];
+    const float top = behind ? 0.0f : split;
+    const float bottom = behind ? split : SlashCellSize;
+    if (bottom <= top)
+    {
+        return;
+    }
+
+    // 지난 시간으로 칸(시작 → 가득 → 흩어짐 → 사라짐)을 고른다.
+    int column = 0;
+    float time = slashTime;
+    while (column < SlashColumns - 1 && time >= SlashFrameTimes[column])
+    {
+        time -= SlashFrameTimes[column];
+        ++column;
+    }
+    const float cellU = 1.0f / static_cast<float>(SlashColumns);
+    const float cellV = 1.0f / static_cast<float>(SlashRows);
+    // 칸 안의 세로 범위(top ~ bottom)만 잘라 온다.
+    const float rowV = static_cast<float>(slashRow) * cellV;
+    const UvRect uv{static_cast<float>(column) * cellU, rowV + cellV * (top / SlashCellSize),
+                    cellU, cellV * ((bottom - top) / SlashCellSize)};
+
+    // 발을 기준으로 줄여 그린다. 칸 안의 거리(오프셋, 나누는 높이)도 같은 비율로 줄인다.
+    const float scale = SlashScale[slashRow];
+    const float size = SlashCellSize * scale;
+    // 왼쪽을 보면 발을 축으로 좌우를 뒤집는다: 칸의 왼쪽 끝이 발 반대편으로 간다.
+    const float offsetX = SlashOffsetX[slashRow] * scale;
+    const float x = slashFacingLeft ? slashFeetX - offsetX - size : slashFeetX + offsetX;
+    const float y = slashFeetY + (SlashOffsetY[slashRow] + top) * scale;
+    spriteRenderer.Draw(slashTexture, std::round(x), std::round(y), size, (bottom - top) * scale,
+                        slashFacingLeft, uv);
 }
 
 void Player::ChangeState(State newState)
@@ -293,24 +454,134 @@ void Player::ChangeState(State newState)
     case State::Land:
         // 칸은 GetJumpFrame()이 stateTime과 속도로 고르므로 따로 되돌릴 것이 없다.
         break;
+    case State::DoubleJump:
+        // 두 번째 2단 점프부터도 한 바퀴를 처음 칸부터 보여 준다.
+        doubleJumpAnimation.Reset();
+        break;
+    case State::Attack:
+        // 몇 번째 타부터 시작할지는 StartAttackHit()가 정한다.
+        break;
+    }
+}
+
+void Player::StartAttackHit(const Input& input, int hit)
+{
+    ChangeState(State::Attack);
+
+    // 타마다 방향키를 보고 돌아설 수 있다. 그래야 연타 중에 뒤의 적도 벨 수 있다.
+    if (input.IsDown(VK_LEFT) || input.IsDown('A'))
+    {
+        facingLeft = true;
+    }
+    else if (input.IsDown(VK_RIGHT) || input.IsDown('D'))
+    {
+        facingLeft = false;
+    }
+
+    attackHit = hit;
+    attackFrame = AttackFirstFrame[hit];
+    attackFrameTime = 0.0f;
+    attackQueued = false;
+    slashSpawned = false;
+
+    // 휘두르는 소리는 타가 시작될 때 낸다. 칼이 맞는 칸이 0.04~0.08초 뒤라 소리가 살짝 먼저 들린다.
+    PlaySound(slashSounds[hit]);
+}
+
+void Player::PlaySound(Audio::SoundId sound, float volume, float pitch)
+{
+    if (audio)
+    {
+        audio->Play(sound, volume, pitch);
+    }
+}
+
+void Player::UpdateAttack(const Input& input, float deltaTime, Kunai& kunai)
+{
+    // 공중에서 베어도 떨어지게 한다.
+    ApplyGravity(deltaTime);
+
+    // 베는 중에도 돌진으로 끊고 나갈 수 있다.
+    if (TryStartDash(input, kunai))
+    {
+        return;
+    }
+
+    // 칼이 맞는 칸부터 누른 클릭은 기억해 뒀다가, 이번 타가 끝날 때 다음 타로 잇는다.
+    // (너무 일찍 누른 클릭까지 받으면 연타를 막 눌러도 저절로 3타까지 가 버린다.)
+    if (input.WasLeftClicked() && attackFrame >= AttackActiveFrame[attackHit])
+    {
+        attackQueued = true;
+    }
+
+    // 칼이 맞는 칸까지는 앞으로 조금 미끄러진다.
+    if (attackFrame <= AttackActiveFrame[attackHit])
+    {
+        const float facing = facingLeft ? -1.0f : 1.0f;
+        MoveBy(facing * AttackStepSpeed * deltaTime, 0.0f);
+    }
+
+    // 프레임이 느리면 한 번에 여러 칸을 넘길 수 있으므로 while로 넘긴다.
+    attackFrameTime += deltaTime;
+    while (attackFrameTime >= AttackFrameTimes[attackFrame])
+    {
+        attackFrameTime -= AttackFrameTimes[attackFrame];
+
+        if (attackFrame < AttackLastFrame[attackHit])
+        {
+            ++attackFrame;
+            continue;
+        }
+
+        // 이번 타의 마지막 칸까지 보여 줬다. 눌러 둔 클릭이 있으면 다음 타, 없으면 대기로.
+        if (attackQueued && attackHit + 1 < AttackHitCount)
+        {
+            StartAttackHit(input, attackHit + 1);
+        }
+        else
+        {
+            // 이동 키를 누르고 있으면 다음 프레임의 Update가 바로 달리기로 바꾼다.
+            ChangeState(State::Idle);
+        }
+        return;
+    }
+
+    // 칼이 맞는 칸이 되면 이번 타의 궤적을 한 번 띄운다.
+    // 프레임이 느려 그 칸을 건너뛰어도 띄우도록 ==가 아니라 >=로 본다.
+    if (!slashSpawned && attackFrame >= AttackActiveFrame[attackHit])
+    {
+        slashSpawned = true;
+        slashActive = true;
+        slashRow = attackHit;
+        slashTime = 0.0f;
+        slashFeetX = feetX;
+        slashFeetY = feetY;
+        slashFacingLeft = facingLeft;
+
+        // 같은 순간에 칼 상자를 만든다. 크기는 화면의 베기 궤적에 맞췄다 (AttackBoxBack 쪽 주석).
+        const float front = AttackBoxFront[attackHit];
+        const float back = AttackBoxBack[attackHit];
+        pendingAttackBox.left = facingLeft ? feetX - front : feetX - back;
+        pendingAttackBox.right = facingLeft ? feetX + back : feetX + front;
+        pendingAttackBox.top = feetY - AttackBoxHeight[attackHit];
+        pendingAttackBox.bottom = feetY + AttackBoxBelow;
+        pendingAttackBox.hit = attackHit;
+        attackBoxPending = true;
     }
 }
 
 void Player::StartThrow(const Input& input)
 {
+    // 마우스는 화면 좌표라, 카메라 위치를 더해 세계 좌표로 바꾼다.
+    const float mouseWorldX = input.GetMouseX() + cameraX;
+    const float mouseWorldY = input.GetMouseY() + cameraY;
+
     // 마우스 쪽으로 돌아선다.
-    if (input.GetMouseX() < feetX)
-    {
-        facingLeft = true;
-    }
-    else
-    {
-        facingLeft = false;
-    }
+    facingLeft = mouseWorldX < feetX;
 
     // 쿠나이는 3번 칸에서 나가므로, 그사이 마우스가 움직여도 클릭한 곳으로 날아가게 기억해 둔다.
-    throwTargetX = input.GetMouseX();
-    throwTargetY = input.GetMouseY();
+    throwTargetX = mouseWorldX;
+    throwTargetY = mouseWorldY;
     kunaiReleased = false;
 
     ChangeState(State::Throw);
@@ -357,8 +628,7 @@ void Player::ReleaseKunai(Kunai& kunai)
     const float aimX = throwTargetX - handX;
     const float aimY = throwTargetY - handY;
 
-    kunai.Throw(handX, handY, aimX, aimY);
-}
+    kunai.Throw(handX, handY, aimX, aimY);}
 
 bool Player::TryStartDash(const Input& input, Kunai& kunai)
 {
@@ -375,10 +645,42 @@ bool Player::TryStartDash(const Input& input, Kunai& kunai)
 
 void Player::StartDash(const Kunai& kunai)
 {
-    // 목표는 누른 순간(=멈춘) 쿠나이 위치다.
-    // 쿠나이는 몸 가운데에 오게 하고, 발이 벽·천장·바닥을 넘지 않게 자른다.
-    dashTargetX = Clamp(kunai.GetX(), 0.0f, World::Width);
-    dashTargetY = Clamp(kunai.GetY() + KunaiToFeetY, MinFeetY, World::GroundY);
+    // 목표는 누른 순간(=멈춘) 쿠나이 위치다. 어느 면에 박혔는지에 따라 설 자리를 정한다.
+    const float normalX = kunai.GetSurfaceNormalX();
+    const float normalY = kunai.GetSurfaceNormalY();
+    dashEnemySide = 0.0f;
+    if (kunai.IsStuckInEnemy())
+    {
+        // 적에게 박혔으면 적과 겹치지 않게 적의 바로 앞에 선다. 내가 지금 있는 쪽으로 붙는다.
+        // 어느 쪽인지는 여기서 한 번만 정한다. 날아가는 도중 다시 정하면, 적을 스치는 순간 반대쪽으로 튄다.
+        const Enemy& enemy = *kunai.GetStuckEnemy();
+        dashEnemySide = feetX < enemy.GetFeetX() ? -1.0f : 1.0f;
+        AimDashAtEnemy(enemy);
+    }
+    else if (normalY < 0.0f)
+    {
+        // 바닥·발판 윗면: 그 위에 선다.
+        dashTargetX = kunai.GetSurfaceX();
+        dashTargetY = kunai.GetSurfaceY();
+    }
+    else if (normalY > 0.0f)
+    {
+        // 천장 아랫면: 머리가 천장에 닿게 매달리듯 도착한다.
+        dashTargetX = kunai.GetSurfaceX();
+        dashTargetY = kunai.GetSurfaceY() + bodyHeight;
+    }
+    else if (normalX != 0.0f)
+    {
+        // 벽면: 몸통이 벽에 붙고, 쿠나이가 몸 가운데 높이에 오게 한다.
+        dashTargetX = kunai.GetSurfaceX() + normalX * bodyHalfWidth;
+        dashTargetY = kunai.GetSurfaceY() + KunaiToFeetY;
+    }
+    else
+    {
+        // 공중에서 멈춘 쿠나이: 몸 가운데가 쿠나이에 오게 한다.
+        dashTargetX = kunai.GetX();
+        dashTargetY = kunai.GetY() + KunaiToFeetY;
+    }
 
     const float toX = dashTargetX - feetX;
     const float toY = dashTargetY - feetY;
@@ -392,11 +694,22 @@ void Player::StartDash(const Kunai& kunai)
     {
         facingLeft = false;
     }
+    // 적에게 가면 도착해서 적을 보고 있어야 한다. 이미 적 앞에 붙어 있어 거의 안 움직이는 경우도 적 쪽을 본다.
+    if (dashEnemySide != 0.0f)
+    {
+        facingLeft = dashEnemySide > 0.0f;  // 적의 오른쪽에 서면 왼쪽(적)을 본다
+    }
 
     // 그림은 오른쪽을 보는 수평 자세다. 왼쪽이면 좌우를 뒤집어 그리므로
     // 기울기도 뒤집힌 그림 기준으로 구한다. 화면 y가 아래로 커서 +가 시계 방향이다.
     const float angle = facingLeft ? std::atan2(-toY, -toX) : std::atan2(toY, toX);
     dashAngle = (toX == 0.0f && toY == 0.0f) ? 0.0f : Clamp(angle, -MaxDashTilt, MaxDashTilt);
+
+    // 땅에서 출발하면 발밑에 먼지. (속도를 0으로 바꾸기 전에 봐야 정확하다.)
+    if (IsOnGround())
+    {
+        dust.Spawn(feetX, feetY, facingLeft);
+    }
 
     // 돌진하는 동안은 떨어지지 않으므로, 낙하 속도는 버린다.
     velocityY = 0.0f;
@@ -409,7 +722,13 @@ void Player::StartDash(const Kunai& kunai)
 
     // dashTime, dashArrived 초기화는 ChangeState가 한다.
     ChangeState(State::Dash);
-    dashEffects.OnDashStart(feetX, feetY);
+    dashEffects.OnDashStart(feetX, feetY);}
+
+void Player::AimDashAtEnemy(const Enemy& enemy)
+{
+    // 몸통끼리 딱 붙는 거리: 적의 반폭 + 내 반폭. 발 높이는 적과 같게 (같은 땅에 선다).
+    dashTargetX = enemy.GetFeetX() + dashEnemySide * (enemy.GetBodyHalfWidth() + bodyHalfWidth);
+    dashTargetY = enemy.GetFeetY();
 }
 
 void Player::UpdateDash(float deltaTime, Kunai& kunai)
@@ -434,52 +753,49 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
     }
 
     // 날아간 시간의 비율 (0 → 1)
-    const float progress = std::min((dashTime - DashStartTime) / dashDuration, 1.0f);
+    const float moveTime = dashTime - DashStartTime;
+    const float progress = std::min(moveTime / dashDuration, 1.0f);
     // 처음에 확 튀어 나가고 끝에서만 살짝 느려지게 한다 (ease-out).
     // 1 - (1 - p)^3 은 p=0일 때 기울기가 3이라 출발이 아주 빠르고, p=1에서 기울기가 0이다.
     const float remain = 1.0f - progress;
     const float eased = 1.0f - remain * remain * remain;
 
+    // 적이 걸어 다니므로, 적에게 가는 돌진은 매 프레임 목표를 적의 지금 위치로 다시 잡는다.
+    if (dashEnemySide != 0.0f && kunai.IsStuckInEnemy())
+    {
+        AimDashAtEnemy(*kunai.GetStuckEnemy());
+    }
+
+    // 이번 프레임에 있어야 할 곳. 출발점과 목표 사이를 비율로 정하므로 목표를 지나칠 수 없다.
+    const float wantX = dashStartX + (dashTargetX - dashStartX) * eased;
+    const float wantY = dashStartY + (dashTargetY - dashStartY) * eased;
+
     const float previousX = feetX;
     const float previousY = feetY;
-    // 출발점과 목표 사이를 비율로 정하므로, 목표를 지나칠 수 없다.
-    feetX = dashStartX + (dashTargetX - dashStartX) * eased;
-    feetY = dashStartY + (dashTargetY - dashStartY) * eased;
+    // 벽이나 모서리에 걸리면 막힌 축만 멈추고 다른 축으로는 미끄러지듯 계속 간다.
+    MoveBy(wantX - feetX, wantY - feetY);
 
     const int frame = GetDashFrame();
     const bool flying = (frame == 1 || frame == 2);
     dashEffects.OnDashMove(previousX, previousY, feetX, feetY, facingLeft,
                            dashAnimation.GetUvRectOf(frame), flying ? dashAngle : 0.0f);
 
-    if (progress >= 1.0f)
+    // 목표에 닿았거나, 시간이 다 됐는데 벽에 걸려 더 못 가면 도착으로 친다.
+    const float leftX = dashTargetX - feetX;
+    const float leftY = dashTargetY - feetY;
+    const bool reached = leftX * leftX + leftY * leftY < 1.0f;
+    const float movedX = feetX - previousX;
+    const float movedY = feetY - previousY;
+    const bool stuck = progress >= 1.0f && movedX * movedX + movedY * movedY < 0.25f;
+    const bool timedOut = moveTime >= dashDuration + DashFinishTimeout;
+    if (reached || stuck || timedOut)
     {
         kunai.Remove();  // 도착하면 쿠나이 회수
         dashArrived = true;
+        canDoubleJump = true;  // 공중에서 도착해도 2단 점프로 이어 갈 수 있다
         dashTime = 0.0f;
         impactPending = true;
-        dashEffects.OnDashArrive(feetX, feetY);
-    }
-}
-
-void Player::ApplyGravity(float deltaTime)
-{
-    // 땅에 서 있으면 아무것도 안 한다. 단, 막 뛰어오른 순간(속도가 위쪽)은 붙잡지 않는다.
-    if (IsOnGround())
-    {
-        feetY = World::GroundY;
-        velocityY = 0.0f;
-        return;
-    }
-
-    velocityY = std::min(velocityY + Gravity * deltaTime, MaxFallSpeed);
-    feetY += velocityY * deltaTime;
-
-    // 바닥을 뚫고 내려가지 않게 착지시킨다.
-    if (feetY >= World::GroundY)
-    {
-        feetY = World::GroundY;
-        velocityY = 0.0f;
-    }
+        dashEffects.OnDashArrive(feetX, feetY);    }
 }
 
 int Player::GetDashFrame() const

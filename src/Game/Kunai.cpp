@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+
 #include "Core/Paths.h"
-#include "Game/World.h"
+#include "Game/Enemy.h"
+#include "Game/Level.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
@@ -14,27 +16,18 @@ namespace
     // 스프라이트 규격: 48x16, 오른쪽을 향함, 기준점은 가운데 (PLAN.md "게임용 스프라이트 규격")
     constexpr float SpriteWidth = 48.0f;
     constexpr float SpriteHeight = 16.0f;
+    constexpr float TrailLife = 0.06f;
+    constexpr float TrailMaxLength = Speed * TrailLife;
+    constexpr float TrailHeight = 9.0f;
+    constexpr float TrailAnchor = 12.0f;  // 쿠나이 중심에서 손잡이 쪽
 
     constexpr float TipDistance = 24.0f;  // 가운데에서 칼끝까지 거리
     constexpr float StickDepth = 6.0f;    // 박힐 때 칼끝이 벽 안으로 들어가는 깊이
+    constexpr float SampleStep = 2.0f;    // 칼끝이 지나는 선을 이 간격으로 검사한다
 
-    // 칼끝이 (fromX, fromY)에서 (toX, toY)로 움직일 때, 박히는 경계를 처음 넘는 비율(0~1).
-    // 넘지 않으면 1보다 큰 값을 돌려준다.
-    float FindWallHit(float fromX, float fromY, float toX, float toY)
+    int TileIndex(float value)
     {
-        const float left = -StickDepth;
-        const float right = World::Width + StickDepth;
-        const float top = -StickDepth;
-        const float bottom = World::GroundY + StickDepth;
-
-        float hit = 2.0f;
-        // 한 축씩 본다: 경계 밖으로 나갔으면 "얼마만큼 움직였을 때 경계에 닿았는지"를 구한다.
-        if (toX < left)   { hit = std::min(hit, (left - fromX) / (toX - fromX)); }
-        if (toX > right)  { hit = std::min(hit, (right - fromX) / (toX - fromX)); }
-        if (toY < top)    { hit = std::min(hit, (top - fromY) / (toY - fromY)); }
-        if (toY > bottom) { hit = std::min(hit, (bottom - fromY) / (toY - fromY)); }
-        // 던진 순간 이미 벽 안이면 비율이 음수가 되므로, 제자리에 박히게 0으로 자른다.
-        return std::max(hit, 0.0f);
+        return static_cast<int>(std::floor(value / Level::TileSize));
     }
 }
 
@@ -45,7 +38,7 @@ bool Kunai::Initialize(ID3D11Device* device)
         fputs("[Kunai] Failed to load kunai.png.\n", stderr);
         return false;
     }
-    return true;
+    return trailTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\dash_streak.png");
 }
 
 void Kunai::Throw(float startX, float startY, float newDirectionX, float newDirectionY)
@@ -64,55 +57,183 @@ void Kunai::Throw(float startX, float startY, float newDirectionX, float newDire
 
     x = startX;
     y = startY;
+    launchX = startX;
+    launchY = startY;
+    trailLength = 0.0f;
+    trailTimeRemaining = 0.0f;
+    normalX = 0.0f;
+    normalY = 0.0f;
+    stuckEnemy = nullptr;  // 새로 던지면 예전에 박혔던 적은 잊는다
     state = State::Flying;
 }
 
 void Kunai::Remove()
 {
     state = State::None;
+    stuckEnemy = nullptr;
 }
 
 void Kunai::Stop()
 {
-    // 박힌 것과 똑같이 더는 움직이지 않게 한다.
+    // 박힌 것과 똑같이 더는 움직이지 않게 한다. 붙은 면은 없다.
     if (state == State::Flying)
     {
         state = State::Stuck;
+        normalX = 0.0f;
+        normalY = 0.0f;
+        surfaceX = x;
+        surfaceY = y;
     }
 }
 
-void Kunai::Update(float deltaTime)
+void Kunai::Update(float deltaTime, const Level& level, Enemy& enemy)
 {
+    if (state != State::Flying)
+    {
+        trailTimeRemaining = std::max(0.0f, trailTimeRemaining - deltaTime);
+    }
+
+    if (state == State::StuckEnemy)
+    {
+        x = stuckEnemy->GetFeetX() + stickOffsetX;
+        y = stuckEnemy->GetFeetY() + stickOffsetY;
+        return;
+    }
     if (state != State::Flying)
     {
         return;
     }
 
-    // 속도 = 방향 × 빠르기. 이번 프레임에 움직일 거리는 속도 × 시간이다.
-    const float moveX = directionX * Speed * deltaTime;
-    const float moveY = directionY * Speed * deltaTime;
-
-    // 빠른 물체는 한 프레임에 벽을 건너뛸 수 있으므로, 도착점만 보지 않고 지나온 선을 검사한다.
+    const float distance = Speed * deltaTime;
     const float tipX = x + directionX * TipDistance;
     const float tipY = y + directionY * TipDistance;
-    const float hit = FindWallHit(tipX, tipY, tipX + moveX, tipY + moveY);
 
-    if (hit <= 1.0f)
+    // 던진 순간 칼끝이 이미 벽 안이면(벽에 붙어서 던짐) 그 자리에 박힌다.
+    if (level.IsSolidAt(tipX, tipY))
     {
-        // 경계에 닿는 지점까지만 움직이고 박힌다.
-        x += moveX * hit;
-        y += moveY * hit;
+        // 날아온 방향의 반대쪽을 면으로 본다. 더 크게 움직인 축을 고른다.
+        if (std::fabs(directionX) >= std::fabs(directionY))
+        {
+            normalX = directionX > 0.0f ? -1.0f : 1.0f;
+            normalY = 0.0f;
+        }
+        else
+        {
+            normalX = 0.0f;
+            normalY = directionY > 0.0f ? -1.0f : 1.0f;
+        }
+        surfaceX = tipX;
+        surfaceY = tipY;
         state = State::Stuck;
+        return;
     }
-    else
+
+    // 빠른 물체는 한 프레임에 칸을 건너뛸 수 있으므로, 도착점만 보지 않고
+    // 칼끝이 지나는 선을 짧은 간격으로 따라가며 막힌 칸에 처음 들어가는 곳을 찾는다.
+    const int steps = std::max(1, static_cast<int>(std::ceil(distance / SampleStep)));
+    float previousX = tipX;
+    float previousY = tipY;
+    for (int i = 1; i <= steps; ++i)
     {
-        x += moveX;
-        y += moveY;
+        const float travelled = distance * static_cast<float>(i) / static_cast<float>(steps);
+        const float sampleX = tipX + directionX * travelled;
+        const float sampleY = tipY + directionY * travelled;
+
+        const float left = enemy.GetFeetX() - enemy.GetBodyHalfWidth();
+        const float right = enemy.GetFeetX() + enemy.GetBodyHalfWidth();
+        const float top = enemy.GetFeetY() - enemy.GetBodyHeight();
+        const float bottom = enemy.GetFeetY();
+        if (sampleX >= left && sampleX <= right && sampleY >= top && sampleY <= bottom)
+        {
+            x = sampleX + directionX * (StickDepth - TipDistance);
+            y = sampleY + directionY * (StickDepth - TipDistance);
+            UpdateTrailEnd();
+            stuckEnemy = &enemy;
+            stickOffsetX = x - stuckEnemy->GetFeetX();
+            stickOffsetY = y - stuckEnemy->GetFeetY();
+            state = State::StuckEnemy;
+            enemy.AddMark();  // 박힐 때마다 매화 표식이 하나 쌓인다 (최대 3)
+            return;
+        }
+        if (!level.IsSolidAt(sampleX, sampleY))
+        {
+            previousX = sampleX;
+            previousY = sampleY;
+            continue;
+        }
+
+        // 바로 전 점(빈칸)과 지금 점(막힌 칸)의 칸 번호를 비교해서 어느 면으로 들어갔는지 정한다.
+        const int previousColumn = TileIndex(previousX);
+        const int previousRow = TileIndex(previousY);
+        const int hitColumn = TileIndex(sampleX);
+        const int hitRow = TileIndex(sampleY);
+
+        bool horizontalFace;  // true면 바닥·천장(가로 면), false면 벽(세로 면)
+        if (hitRow != previousRow && hitColumn == previousColumn)
+        {
+            horizontalFace = true;
+        }
+        else if (hitColumn != previousColumn && hitRow == previousRow)
+        {
+            horizontalFace = false;
+        }
+        else
+        {
+            // 모서리를 대각선으로 지남: 세로로만 움직였을 때 막히는지 보고 정한다.
+            horizontalFace = level.IsSolidTile(previousColumn, hitRow);
+        }
+
+        if (horizontalFace)
+        {
+            normalX = 0.0f;
+            normalY = directionY > 0.0f ? -1.0f : 1.0f;
+            // 위에서 떨어지면 그 칸의 윗변, 아래에서 올라가면 아랫변이 면이다.
+            surfaceY = static_cast<float>(directionY > 0.0f ? hitRow : hitRow + 1) * Level::TileSize;
+            surfaceX = previousX + directionX * ((surfaceY - previousY) / directionY);
+        }
+        else
+        {
+            normalX = directionX > 0.0f ? -1.0f : 1.0f;
+            normalY = 0.0f;
+            surfaceX = static_cast<float>(directionX > 0.0f ? hitColumn : hitColumn + 1) * Level::TileSize;
+            surfaceY = previousY + directionY * ((surfaceX - previousX) / directionX);
+        }
+
+        // 칼끝이 면에서 StickDepth만큼 들어간 자리에 박는다.
+        x = surfaceX + directionX * (StickDepth - TipDistance);
+        y = surfaceY + directionY * (StickDepth - TipDistance);
+        UpdateTrailEnd();
+        state = State::Stuck;
+        return;
     }
+
+    // 속도 = 방향 × 빠르기. 이번 프레임에 움직일 거리는 속도 × 시간이다.
+    x += directionX * distance;
+    y += directionY * distance;
+    UpdateTrailEnd();
+}
+
+void Kunai::UpdateTrailEnd()
+{
+    const float travelled = (x - launchX) * directionX + (y - launchY) * directionY;
+    trailLength = std::max(0.0f, std::min(travelled, TrailMaxLength));
+    trailEndX = x - directionX * TrailAnchor;
+    trailEndY = y - directionY * TrailAnchor;
+    trailTimeRemaining = TrailLife;
 }
 
 void Kunai::Draw(SpriteRenderer& spriteRenderer) const
 {
+    if (trailLength > 0.0f && trailTimeRemaining > 0.0f)
+    {
+        const float centerX = trailEndX - directionX * trailLength * 0.5f;
+        const float centerY = trailEndY - directionY * trailLength * 0.5f;
+        const float opacity = 0.65f * trailTimeRemaining / TrailLife;
+        const SpriteTint tint{0.95f, 0.52f, 0.88f, 0.7f, opacity};
+        spriteRenderer.Draw(trailTexture, centerX - trailLength * 0.5f, centerY - TrailHeight * 0.5f,
+                            trailLength, TrailHeight, false, UvRect{}, rotation, tint);
+    }
+
     if (state == State::None)
     {
         return;
