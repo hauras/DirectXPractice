@@ -16,6 +16,7 @@ struct EnemyResources
     bool Load(ID3D11Device* device, Audio& audio);  // 실패하면 false. audio는 가리키기만 한다
 
     Texture walkTexture;
+    Texture dissolveTexture;  // 쓰러질 때 먹물로 흩어지는 4칸 (192칸, 걷기와 같은 기준점)
     Texture markTexture;
     Audio* audio = nullptr;
     Audio::SoundId hitSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
@@ -27,7 +28,7 @@ class Enemy : public CharacterBase
 {
 public:
     // 요괴는 처음에 왼쪽(주인공 쪽)을 본다. 몸통은 주인공보다 조금 작다.
-    // resources는 적보다 오래 살아 있어야 한다 (main이 적 목록보다 먼저 만든다).
+    // resources는 적보다 오래 살아 있어야 한다 (Game이 적 목록보다 먼저 만든다).
     explicit Enemy(const EnemyResources& resources)
         : resources(resources)
     {
@@ -42,10 +43,7 @@ public:
     void AddMark();  // 매화 표식 하나 쌓기 (최대 3). 쿠나이가 박힐 때 부른다
     int GetMarkCount() const {return markCount;}
 
-    // 사각형(left~right, top~bottom)이 몸 상자와 겹치면 true. 칼 상자 판정에 쓴다.
     bool Overlaps(float left, float top, float right, float bottom) const;
-    // 다른 몸(주인공) 상자와 겹쳤으면, 그 상자 밖으로 옆으로 밀려난다.
-    // 적이 주인공을 뚫고 지나가거나, 베면서 미끄러지는 주인공이 적을 뚫고 지나가지 않게 한다.
     void PushOutOf(float left, float top, float right, float bottom);
     // 칼에 맞았다. hit = 몇 타인지 (0, 1, 2). attackerX = 때린 쪽 발 x (그 반대쪽으로 밀려난다)
     // 흰색으로 번쩍이고, 피격음을 내고, 잠깐 멈칫하며 밀려난다. 3타는 크게 밀린다.
@@ -53,6 +51,9 @@ public:
     // 터지는 빛(PlumBurst)·멈칫·흔들림은 Combat이 이 수를 보고 건다.
     int TakeHit(int hit, float attackerX);
 
+    static constexpr int MaxHealth = 30;
+    bool IsDead() const { return health <=0; }
+    bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 private:
     void UpdateMarks(float deltaTime);  // 표식 남은 시간 줄이기, 맥박 시계 돌리기
 
@@ -68,6 +69,8 @@ private:
     float flashTime = 0.0f;         // 흰색 번쩍임이 남은 시간
     float staggerTime = 0.0f;       // 멈칫(걷지 못함)이 남은 시간
     float knockbackSpeed = 0.0f;    // 밀려나는 속도 (픽셀/초, +면 오른쪽). 점점 줄어 0이 된다
+    int health = MaxHealth;
+    SpriteAnimation dissolveAnimation{4, 0.1f, false};
 };
 // 스테이지에 있는 적 전부. 적은 복사할 수 없는 그림 참조를 갖고 있고, 쿠나이가 적을 가리키므로
 // 목록이 커져도 주소가 바뀌지 않게 unique_ptr로 하나씩 따로 만든다.
