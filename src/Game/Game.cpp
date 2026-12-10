@@ -100,7 +100,7 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     // 적을 먼저 움직여야, 적에게 박힌 쿠나이가 이번 프레임의 적 위치를 따라간다.
     for (const std::unique_ptr<Enemy>& enemy : enemies)
     {
-        enemy->Update(deltaTime);
+        enemy->Update(deltaTime, player.GetFeetX(), player.GetFeetY());
     }
     RemoveGoneEnemies();
 
@@ -108,11 +108,13 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     stamina.Update(deltaTime);
     kunai.Update(deltaTime, level, enemies);
 
-    // 판정: 몸 밀어내기 → 칼 맞히기. 숫자와 규칙은 Game/Combat.cpp
+    // 판정: 몸 밀어내기 → 칼 맞히기 → 적 할퀴기. 숫자와 규칙은 Game/Combat.cpp
+    // 칼을 먼저 본다: 같은 순간이면 주인공 칼이 이기고, 맞은 적의 할퀴기는 끊긴다.
     Combat::PushEnemiesOutOfPlayer(player, enemies);
-    const Combat::HitFeedback feedback = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
-    hitStopRemaining = std::max(hitStopRemaining, feedback.hitStop);
-    shakeRemaining = std::max(shakeRemaining, feedback.shake);
+    const Combat::HitFeedback attack = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
+    const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies);
+    hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop});
+    shakeRemaining = std::max({shakeRemaining, attack.shake, hurt.shake});
 
     if (player.ConsumeImpact())
     {

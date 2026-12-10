@@ -16,6 +16,8 @@ struct EnemyResources
     bool Load(ID3D11Device* device, Audio& audio);  // 실패하면 false. audio는 가리키기만 한다
 
     Texture walkTexture;
+    Texture attackTexture;    // 할퀴기 4칸: 0·1 예고(팔을 뒤로), 2 휘두름, 3 회복
+    Texture ringTexture;      // 예고 원 (fx_ring.png, 흰 고리. 빨갛게 칠해 쓴다)
     Texture dissolveTexture;  // 쓰러질 때 먹물로 흩어지는 4칸 (192칸, 걷기와 같은 기준점)
     Texture markTexture;
     Audio* audio = nullptr;
@@ -37,11 +39,31 @@ public:
         bodyHeight = 88.0f;
     }
 
-    void Update(float deltaTime);
+    // targetX/Y = 주인공 발. 가까이 앞에 있으면 공격을 시작한다.
+    void Update(float deltaTime, float targetX, float targetY);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
     void AddMark();  // 매화 표식 하나 쌓기 (최대 3). 쿠나이가 박힐 때 부른다
     int GetMarkCount() const {return markCount;}
+
+    // 할퀴기가 맞는 순간 한 번 생기는 공격 상자. Combat이 가져가서 주인공 몸과 겹치는지 본다.
+    struct AttackBox
+    {
+        float left = 0.0f;
+        float top = 0.0f;
+        float right = 0.0f;
+        float bottom = 0.0f;
+    };
+    bool ConsumeAttackBox(AttackBox& box)
+    {
+        if (!attackBoxPending)
+        {
+            return false;
+        }
+        attackBoxPending = false;
+        box = pendingAttackBox;
+        return true;
+    }
 
     bool Overlaps(float left, float top, float right, float bottom) const;
     void PushOutOf(float left, float top, float right, float bottom);
@@ -71,6 +93,24 @@ private:
     float knockbackSpeed = 0.0f;    // 밀려나는 속도 (픽셀/초, +면 오른쪽). 점점 줄어 0이 된다
     int health = MaxHealth;
     SpriteAnimation dissolveAnimation{4, 0.1f, false};
+
+    // 공격: 순찰 → 예고(빨간 원이 줄어든다) → 할퀴기 → 회복 → 순찰
+    enum class State
+    {
+        Patrol,
+        Windup,
+        Strike,
+        Recover,
+    };
+    void UpdatePatrol(float deltaTime, float targetX, float targetY);
+    void UpdateAttack(float deltaTime);
+    void DrawWarningRing(SpriteRenderer& spriteRenderer) const;
+
+    State state = State::Patrol;
+    float stateTime = 0.0f;       // 지금 상태에 들어온 뒤 흐른 시간
+    float attackCooldown = 0.0f;  // 0이 될 때까지 다시 공격하지 않는다
+    bool attackBoxPending = false;
+    AttackBox pendingAttackBox;
 };
 // 스테이지에 있는 적 전부. 적은 복사할 수 없는 그림 참조를 갖고 있고, 쿠나이가 적을 가리키므로
 // 목록이 커져도 주소가 바뀌지 않게 unique_ptr로 하나씩 따로 만든다.

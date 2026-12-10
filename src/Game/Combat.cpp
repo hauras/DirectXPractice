@@ -21,6 +21,10 @@ namespace
 
     // 표식이 터지는 자리: 적 몸 가운데쯤 (몸 높이의 55% 위)
     constexpr float BurstHeightRatio = 0.55f;
+
+    // 적 할퀴기에 맞았을 때. 주인공 체력·맞는 모습은 아직 없어서 지금은 멈춤·흔들림만 건다.
+    constexpr float PlayerHurtHitStop = 0.08f;
+    constexpr float PlayerHurtShake = 0.2f;
 }
 
 namespace Combat
@@ -71,6 +75,37 @@ namespace Combat
                 // 빛 이펙트는 지금 하나뿐이라, 여러 적이 한 번에 터지면 마지막 적 자리에서 터진다.
                 plumBurst.Spawn(enemy->GetFeetX(),
                                 enemy->GetFeetY() - enemy->GetBodyHeight() * BurstHeightRatio, popped);
+            }
+        }
+        return feedback;
+    }
+
+    HitFeedback ResolveEnemyAttacks(const Player& player, EnemyList& enemies)
+    {
+        HitFeedback feedback;
+        const float left = player.GetFeetX() - player.GetBodyHalfWidth();
+        const float right = player.GetFeetX() + player.GetBodyHalfWidth();
+        const float top = player.GetFeetY() - player.GetBodyHeight();
+        const float bottom = player.GetFeetY();
+
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
+        {
+            // 상자는 할퀴는 순간 한 번만 생긴다. 안 맞았어도 가져가서 지운다.
+            Enemy::AttackBox box;
+            if (!enemy->ConsumeAttackBox(box))
+            {
+                continue;
+            }
+            // 돌진 중에는 안 맞는다 (나중에 회피·완벽 회피가 이 자리를 대신한다).
+            if (player.IsDashing())
+            {
+                continue;
+            }
+            const bool hit = box.left <= right && box.right >= left && box.top <= bottom && box.bottom >= top;
+            if (hit)
+            {
+                feedback.hitStop = std::max(feedback.hitStop, PlayerHurtHitStop);
+                feedback.shake = std::max(feedback.shake, PlayerHurtShake);
             }
         }
         return feedback;
