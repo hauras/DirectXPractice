@@ -16,6 +16,7 @@
 #include "Graphics/SpriteRenderer.h"
 #include <windowsx.h>
 
+#include "Game/Combat.h"
 #include "Game/Enemy.h"
 #include "Game/PlumBurst.h"
 #include "Game/StaminaBar.h"
@@ -31,18 +32,7 @@ namespace
     constexpr float HitStopTime = 0.05f;
     constexpr float ShakeTime = 0.12f;
     constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
-
-    // 칼이 적에게 맞은 순간 (타 = 0, 1, 2). 1·2타는 살짝 멈칫만, 3타는 더 길게 멈추고 약하게 흔든다.
-    constexpr float AttackHitStop[3] = {0.03f, 0.03f, 0.06f};
-    constexpr float AttackShake[3] = {0.0f, 0.0f, 0.07f};  // 흔들림 시간. ShakeTime보다 짧을수록 약하게 시작한다
-    // 평타로 매화 표식을 터뜨렸을 때 (터진 표식 수 = 칸 번호, 0칸은 안 씀).
-    // 흔들림 세기는 남은 시간 / ShakeTime에 비례하므로, ShakeTime(0.12)보다 길면 처음 흔들림이 더 크다.
-    constexpr float BurstHitStop[4] = {0.0f, 0.07f, 0.10f, 0.16f};
-    constexpr float BurstShake[4] = {0.0f, 0.12f, 0.18f, 0.30f};  // 약 4px, 6px, 10px로 시작
-
-    // 스태미나가 차는 양 (최대 100). 가만히 있으면 안 차고, 잘 싸워야 찬다.
-    constexpr float StaminaPerHit = 4.0f;    // 평타가 맞을 때마다
-    constexpr float StaminaPerMark = 12.0f;  // 터뜨린 표식 1개마다 (3개면 36)
+    // 칼이 적에게 맞았을 때의 멈춤·흔들림·스태미나 숫자는 Game/Combat.cpp에 있다.
 
     // 카메라: 캐릭터를 부드럽게 따라간다. 값이 클수록 빨리 따라붙는다.
     constexpr float CameraFollow = 10.0f;
@@ -243,17 +233,24 @@ int main()
     player.SetFeetPosition(level.GetStartX(), level.GetStartY());
 
     //적 생성
-    Enemy enemy;
-    if (!enemy.Initialize(renderer.GetDevice(), audio))
+    // 적: 그림·소리는 한 번만 불러 두고, 맵의 'E' 자리마다 적을 하나씩 만든다.
+    // enemyResources가 enemies보다 먼저 만들어져야 나중에 지워진다 (적이 그림을 가리키므로).
+    EnemyResources enemyResources;
+    if (!enemyResources.Load(renderer.GetDevice(), audio))
     {
         fputs("[Main] enemy initialization failed.\n", stderr);
         DestroyWindow(hwnd);
         return 1;
     }
-    enemy.SetLevel(&level);  // 없으면 벽·바닥을 모른다 (중력·충돌이 안 걸림)
-    enemy.SetFeetPosition(level.GetStartX() + 300.0f, level.GetStartY());
+    EnemyList enemies;
+    for (const Level::SpawnPoint& spawn : level.GetEnemySpawns())
+    {
+        auto enemy = std::make_unique<Enemy>(enemyResources);
+        enemy->SetLevel(&level);  // 없으면 벽·바닥을 모른다 (중력·충돌이 안 걸림)
+        enemy->SetFeetPosition(spawn.x, spawn.y);
+        enemies.push_back(std::move(enemy));
+    }
 
-    // 매화 표식이 터지는 빛. 주인공보다 나중에 그려야 가려지지 않아서 main이 갖는다.
     StaminaBar stamina;
     if (!stamina.Initialize(renderer.GetDevice()))
     {
@@ -262,6 +259,7 @@ int main()
         return 1;
     }
 
+    // 매화 표식이 터지는 빛. 주인공보다 나중에 그려야 가려지지 않아서 main이 갖는다.
     PlumBurst plumBurst;
     if (!plumBurst.Initialize(renderer.GetDevice()))
     {
@@ -336,43 +334,24 @@ int main()
             player.SetCamera(cameraX, cameraY);
             player.Update(input, deltaTime, kunai);
             // 적을 먼저 움직여야, 적에게 박힌 쿠나이가 이번 프레임의 적 위치를 따라간다.
-            enemy.Update(deltaTime);
+            for (const std::unique_ptr<Enemy>& enemy : enemies)
+            {
+                enemy->Update(deltaTime);
+            }
             plumBurst.Update(deltaTime);
             stamina.Update(deltaTime);
-            kunai.Update(deltaTime, level, enemy);
+            kunai.Update(deltaTime, level, enemies);
 
-            // 몸끼리 서로 뚫고 지나가지 않게, 주인공과 겹친 적을 옆으로 밀어낸다.
-            // 돌진 중에는 하지 않는다 (적 너머로 날아가는 돌진이 적을 끌고 가 버린다).
-            if (!player.IsDashing())
-            {
-                enemy.PushOutOf(player.GetFeetX() - player.GetBodyHalfWidth(),
-                                player.GetFeetY() - player.GetBodyHeight(),
-                                player.GetFeetX() + player.GetBodyHalfWidth(), player.GetFeetY());
-            }
+            // 판정: 몸 밀어내기 → 칼 맞히기. 숫자와 규칙은 Game/Combat.cpp
+            Combat::PushEnemiesOutOfPlayer(player, enemies);
+            const Combat::HitFeedback feedback = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
+            hitStopRemaining = std::max(hitStopRemaining, feedback.hitStop);
+            shakeRemaining = std::max(shakeRemaining, feedback.shake);
 
-            // 칼이 맞는 칸이 됐으면, 칼 상자가 적의 몸과 겹치는지 본다.
-            Player::AttackBox attackBox;
-            if (player.ConsumeAttackBox(attackBox) &&
-                enemy.Overlaps(attackBox.left, attackBox.top, attackBox.right, attackBox.bottom))
-            {
-                const int popped = enemy.TakeHit(attackBox.hit, player.GetFeetX());
-                stamina.Add(StaminaPerHit + StaminaPerMark * popped);
-                hitStopRemaining = std::max(hitStopRemaining, AttackHitStop[attackBox.hit]);
-                shakeRemaining = std::max(shakeRemaining, AttackShake[attackBox.hit]);
-                // 평타로 표식을 터뜨렸으면 터진 수만큼 더 길게 멈추고 세게 흔든다. 3개는 확 세게.
-                if (popped > 0)
-                {
-                    hitStopRemaining = std::max(hitStopRemaining, BurstHitStop[popped]);
-                    shakeRemaining = std::max(shakeRemaining, BurstShake[popped]);
-                    // 적 몸 가운데쯤에서 터진다.
-                    plumBurst.Spawn(enemy.GetFeetX(), enemy.GetFeetY() - enemy.GetBodyHeight() * 0.55f, popped);
-                }
-            }
-            
             if (player.ConsumeImpact())
             {
-                hitStopRemaining = HitStopTime;
-                shakeRemaining = ShakeTime;
+                hitStopRemaining = std::max(hitStopRemaining, HitStopTime);
+                shakeRemaining = std::max(shakeRemaining, ShakeTime);
             }
         }
         // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
@@ -410,7 +389,10 @@ int main()
         // 세계 좌표 - 카메라 = 화면 좌표. 픽셀아트가 흔들리지 않게 정수 픽셀로 맞춘다.
         spriteRenderer.SetCameraOffset(std::round(-cameraX) + shakeX, std::round(-cameraY) + shakeY);
         level.Draw(spriteRenderer, cameraX, cameraY, screenWidth, screenHeight);
-        enemy.Draw(spriteRenderer);
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
+        {
+            enemy->Draw(spriteRenderer);
+        }
         player.Draw(spriteRenderer);
         kunai.Draw(spriteRenderer);  // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
         plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
