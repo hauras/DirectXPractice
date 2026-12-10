@@ -1,8 +1,8 @@
 #pragma once
 #include <d3d11.h>
+#include "Game/Enemy.h"  // EnemyList
 #include "Graphics/Texture.h"
 
-class Enemy;
 class Level;
 class SpriteRenderer;
 
@@ -29,8 +29,11 @@ public:
     // 날아가던 쿠나이를 그 자리에 멈춘다. 돌진을 누른 순간 부른다.
     void Stop();
 
-    // 적에게 박히면 그 적에게 표식을 하나 쌓으므로 적을 바꿀 수 있게 받는다.
-    void Update(float deltaTime, const Level& level, Enemy& enemy);
+    // 날아가다 먼저 닿은 적에게 박히고, 그 적에게 표식을 하나 쌓으므로 적을 바꿀 수 있게 받는다.
+    void Update(float deltaTime, const Level& level, EnemyList& enemies);
+
+    // 적이 사라지기 직전에 부른다. 그 적에게 박혀 있었으면 쿠나이도 없앤다 (사라진 적을 가리키지 않게).
+    void ForgetEnemy(const Enemy* enemy);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
     // 날고 있거나 박혀 있으면 true. 돌진은 이때만 쓸 수 있다.

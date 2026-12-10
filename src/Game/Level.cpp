@@ -59,6 +59,20 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             startY = static_cast<float>(row + 1) * TileSize;
         }
     }
+
+    // 적 자리 'E': 시작 위치처럼 그 칸의 가운데 아래(바닥)에 발을 둔다. 여러 개 둘 수 있다.
+    enemySpawns.clear();
+    for (int row = 0; row < rows; ++row)
+    {
+        for (int column = 0; column < static_cast<int>(tiles[row].size()); ++column)
+        {
+            if (tiles[row][column] == 'E')
+            {
+                enemySpawns.push_back({(static_cast<float>(column) + 0.5f) * TileSize,
+                                       static_cast<float>(row + 1) * TileSize});
+            }
+        }
+    }
     return true;
 }
 

@@ -36,6 +36,9 @@
     <ClCompile Include="src\Core\Audio.cpp">
       <Filter>src\Core</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\Combat.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Enemy.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
@@ -81,6 +84,9 @@
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Dust.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Combat.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Enemy.h">

@@ -86,7 +86,7 @@ void Kunai::Stop()
     }
 }
 
-void Kunai::Update(float deltaTime, const Level& level, Enemy& enemy)
+void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
 {
     if (state != State::Flying)
     {
@@ -139,20 +139,21 @@ void Kunai::Update(float deltaTime, const Level& level, Enemy& enemy)
         const float sampleX = tipX + directionX * travelled;
         const float sampleY = tipY + directionY * travelled;
 
-        const float left = enemy.GetFeetX() - enemy.GetBodyHalfWidth();
-        const float right = enemy.GetFeetX() + enemy.GetBodyHalfWidth();
-        const float top = enemy.GetFeetY() - enemy.GetBodyHeight();
-        const float bottom = enemy.GetFeetY();
-        if (sampleX >= left && sampleX <= right && sampleY >= top && sampleY <= bottom)
+        // 칼끝 점이 어느 적의 몸 상자 안에 들어갔는지 본다. 점 = 크기가 0인 사각형.
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
         {
+            if (!enemy->Overlaps(sampleX, sampleY, sampleX, sampleY))
+            {
+                continue;
+            }
             x = sampleX + directionX * (StickDepth - TipDistance);
             y = sampleY + directionY * (StickDepth - TipDistance);
             UpdateTrailEnd();
-            stuckEnemy = &enemy;
+            stuckEnemy = enemy.get();
             stickOffsetX = x - stuckEnemy->GetFeetX();
             stickOffsetY = y - stuckEnemy->GetFeetY();
             state = State::StuckEnemy;
-            enemy.AddMark();  // 박힐 때마다 매화 표식이 하나 쌓인다 (최대 3)
+            enemy->AddMark();  // 박힐 때마다 매화 표식이 하나 쌓인다 (최대 3)
             return;
         }
         if (!level.IsSolidAt(sampleX, sampleY))
@@ -211,6 +212,14 @@ void Kunai::Update(float deltaTime, const Level& level, Enemy& enemy)
     x += directionX * distance;
     y += directionY * distance;
     UpdateTrailEnd();
+}
+
+void Kunai::ForgetEnemy(const Enemy* enemy)
+{
+    if (state == State::StuckEnemy && stuckEnemy == enemy)
+    {
+        Remove();
+    }
 }
 
 void Kunai::UpdateTrailEnd()

@@ -1,0 +1,78 @@
+#include "Game/Combat.h"
+#include <algorithm>
+#include "Game/Player.h"
+#include "Game/PlumBurst.h"
+#include "Game/StaminaBar.h"
+
+namespace
+{
+    // 칼이 적에게 맞은 순간 (타 = 0, 1, 2). 1·2타는 살짝 멈칫만, 3타는 더 길게 멈추고 약하게 흔든다.
+    constexpr float AttackHitStop[3] = {0.03f, 0.03f, 0.06f};
+    constexpr float AttackShake[3] = {0.0f, 0.0f, 0.07f};  // 흔들림 시간. main의 ShakeTime보다 짧을수록 약하게 시작한다
+
+    // 평타로 매화 표식을 터뜨렸을 때 (터진 표식 수 = 칸 번호, 0칸은 안 씀).
+    // 흔들림 세기는 남은 시간 / ShakeTime(0.12)에 비례하므로, 그보다 길면 처음 흔들림이 더 크다.
+    constexpr float BurstHitStop[4] = {0.0f, 0.07f, 0.10f, 0.16f};
+    constexpr float BurstShake[4] = {0.0f, 0.12f, 0.18f, 0.30f};  // 약 4px, 6px, 10px로 시작
+
+    // 스태미나가 차는 양 (최대 100). 가만히 있으면 안 차고, 잘 싸워야 찬다.
+    constexpr float StaminaPerHit = 4.0f;    // 평타가 맞을 때마다 (적 하나마다)
+    constexpr float StaminaPerMark = 12.0f;  // 터뜨린 표식 1개마다 (3개면 36)
+
+    // 표식이 터지는 자리: 적 몸 가운데쯤 (몸 높이의 55% 위)
+    constexpr float BurstHeightRatio = 0.55f;
+}
+
+namespace Combat
+{
+    void PushEnemiesOutOfPlayer(const Player& player, EnemyList& enemies)
+    {
+        if (player.IsDashing())
+        {
+            return;
+        }
+        const float left = player.GetFeetX() - player.GetBodyHalfWidth();
+        const float right = player.GetFeetX() + player.GetBodyHalfWidth();
+        const float top = player.GetFeetY() - player.GetBodyHeight();
+        const float bottom = player.GetFeetY();
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
+        {
+            enemy->PushOutOf(left, top, right, bottom);
+        }
+    }
+
+    HitFeedback ResolvePlayerAttack(Player& player, EnemyList& enemies,
+                                    PlumBurst& plumBurst, StaminaBar& stamina)
+    {
+        HitFeedback feedback;
+        Player::AttackBox box;
+        if (!player.ConsumeAttackBox(box))
+        {
+            return feedback;
+        }
+
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
+        {
+            if (!enemy->Overlaps(box.left, box.top, box.right, box.bottom))
+            {
+                continue;
+            }
+
+            const int popped = enemy->TakeHit(box.hit, player.GetFeetX());
+            stamina.Add(StaminaPerHit + StaminaPerMark * popped);
+            feedback.hitStop = std::max(feedback.hitStop, AttackHitStop[box.hit]);
+            feedback.shake = std::max(feedback.shake, AttackShake[box.hit]);
+
+            // 표식을 터뜨렸으면 터진 수만큼 더 길게 멈추고 세게 흔든다. 3개는 확 세게.
+            if (popped > 0)
+            {
+                feedback.hitStop = std::max(feedback.hitStop, BurstHitStop[popped]);
+                feedback.shake = std::max(feedback.shake, BurstShake[popped]);
+                // 빛 이펙트는 지금 하나뿐이라, 여러 적이 한 번에 터지면 마지막 적 자리에서 터진다.
+                plumBurst.Spawn(enemy->GetFeetX(),
+                                enemy->GetFeetY() - enemy->GetBodyHeight() * BurstHeightRatio, popped);
+            }
+        }
+        return feedback;
+    }
+}

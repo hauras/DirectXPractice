@@ -163,6 +163,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\Game\CharacterBase.cpp" />
+    <ClCompile Include="src\Game\Combat.cpp" />
     <ClCompile Include="src\Game\Enemy.cpp" />
     <ClCompile Include="src\Game\PlumBurst.cpp" />
     <ClCompile Include="src\Game\StaminaBar.cpp" />
@@ -185,6 +186,7 @@
     <ClInclude Include="src\Game\CharacterBase.h" />
     <ClInclude Include="src\Game\DashEffects.h" />
     <ClInclude Include="src\Game\Dust.h" />
+    <ClInclude Include="src\Game\Combat.h" />
     <ClInclude Include="src\Game\Enemy.h" />
     <ClInclude Include="src\Game\PlumBurst.h" />
     <ClInclude Include="src\Game\StaminaBar.h" />

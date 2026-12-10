@@ -1,0 +1,27 @@
+#pragma once
+#include "Game/Enemy.h"  // EnemyList
+
+class Player;
+class PlumBurst;
+class StaminaBar;
+
+// 주인공과 적 사이의 판정을 모아 둔 곳. main은 순서대로 부르기만 한다.
+// (판정이 main에 쌓이면 적·기술이 늘 때마다 main이 끝없이 길어진다.)
+namespace Combat
+{
+    // 이번 프레임의 판정이 화면에 걸어 달라는 손맛. main이 남은 값과 비교해 큰 쪽을 쓴다.
+    struct HitFeedback
+    {
+        float hitStop = 0.0f;  // 게임을 멈출 시간 (초)
+        float shake = 0.0f;    // 화면을 흔들 시간 (초). 길수록 처음 흔들림도 크다
+    };
+
+    // 몸끼리 서로 뚫고 지나가지 않게, 주인공과 겹친 적을 옆으로 밀어낸다.
+    // 돌진 중에는 하지 않는다 (적 너머로 날아가는 돌진이 적을 끌고 가 버린다).
+    void PushEnemiesOutOfPlayer(const Player& player, EnemyList& enemies);
+
+    // 칼이 맞는 칸이 됐으면, 칼 상자와 겹치는 모든 적을 벤다 (한 번 휘두를 때 적마다 한 번).
+    // 맞은 적의 표식이 터지면 빛 이펙트를 띄우고, 스태미나를 채운다.
+    HitFeedback ResolvePlayerAttack(Player& player, EnemyList& enemies,
+                                    PlumBurst& plumBurst, StaminaBar& stamina);
+}

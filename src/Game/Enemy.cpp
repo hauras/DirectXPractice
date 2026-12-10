@@ -1,6 +1,7 @@
 ﻿#include "Game/Enemy.h"
 #include <algorithm>
 #include <cmath>
+#include "Core/Paths.h"
 #include "Game/Level.h"
 #include "Graphics/SpriteRenderer.h"
 
@@ -44,7 +45,7 @@ namespace
     constexpr float BurstFlashTime = 0.15f;      // 표식이 터질 때는 흰 번쩍임을 더 길게
 }
 
-bool Enemy::Initialize(ID3D11Device* device, Audio& newAudio)
+bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
 {
     audio = &newAudio;
     // 피격음: 맞을 때마다 차례로 바꿔 틀어서 같은 소리만 반복되지 않게 한다.
@@ -52,9 +53,15 @@ bool Enemy::Initialize(ID3D11Device* device, Audio& newAudio)
     hitSounds[1] = audio->Load(L"enemy_hit_2.wav");
     hitSounds[2] = audio->Load(L"enemy_hit_3.wav");
 
-    // 그림이 늘면 Player::Initialize처럼 &&로 이어 붙인다.
-    return LoadSprite(walkTexture, device, L"enemy_grunt_walk.png") &&
-           LoadSprite(markTexture, device, L"plum_mark.png");
+    // 그림이 늘면 &&로 이어 붙인다.
+    const std::wstring folder = GetExecutableDirectory() + L"assets\\sprites\\";
+    if (!walkTexture.Load(device, folder + L"enemy_grunt_walk.png") ||
+        !markTexture.Load(device, folder + L"plum_mark.png"))
+    {
+        fputs("[Enemy] Failed to load enemy sprites.\n", stderr);
+        return false;
+    }
+    return true;
 }
 
 bool Enemy::Overlaps(float left, float top, float right, float bottom) const
@@ -89,9 +96,9 @@ int Enemy::TakeHit(int hit, float attackerX)
     const float away = feetX >= attackerX ? 1.0f : -1.0f;
     knockbackSpeed = away * HitKnockbackSpeed[hit];
 
-    if (audio)
+    if (resources.audio)
     {
-        audio->Play(hitSounds[nextHitSound], HitSoundVolume);
+        resources.audio->Play(resources.hitSounds[nextHitSound], HitSoundVolume);
         nextHitSound = (nextHitSound + 1) % 3;
     }
 
@@ -178,7 +185,7 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
     {
         bodyTint.fill = 1.0f;  // r, g, b 기본값이 1 = 흰색
     }
-    spriteRenderer.Draw(walkTexture, std::round(feetX - PivotX), std::round(feetY - PivotY),
+    spriteRenderer.Draw(resources.walkTexture, std::round(feetX - PivotX), std::round(feetY - PivotY),
                         FrameSize, FrameSize, facingLeft, walkAnimation.GetUvRect(), 0.0f, bodyTint);
 
     // 표식은 몸 위에 그린다. 쌓인 수에 맞는 칸(점 1·2·3개)을 고른다.
@@ -205,7 +212,7 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
             tint.b = FullMarkB;
             tint.fill = FullMarkFillMin + (FullMarkFillMax - FullMarkFillMin) * wave;
         }
-        spriteRenderer.Draw(markTexture, std::round(x), std::round(y), MarkSize, MarkSize, false, uv, 0.0f, tint);
+        spriteRenderer.Draw(resources.markTexture, std::round(x), std::round(y), MarkSize, MarkSize, false, uv, 0.0f, tint);
     }
 }
 
