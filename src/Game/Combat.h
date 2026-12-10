@@ -24,4 +24,8 @@ namespace Combat
     // 맞은 적의 표식이 터지면 빛 이펙트를 띄우고, 스태미나를 채운다.
     HitFeedback ResolvePlayerAttack(Player& player, EnemyList& enemies,
                                     PlumBurst& plumBurst, StaminaBar& stamina);
+
+    // 적의 할퀴기 상자가 주인공 몸과 겹치는지 본다. (지금은 멈춤·흔들림만. 주인공 체력은 다음 단계)
+    // 돌진 중에는 맞지 않는다.
+    HitFeedback ResolveEnemyAttacks(const Player& player, EnemyList& enemies);
 }
