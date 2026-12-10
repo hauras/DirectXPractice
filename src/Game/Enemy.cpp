@@ -43,6 +43,9 @@ namespace
     constexpr float HitSoundVolume = 0.9f;
 
     constexpr float BurstFlashTime = 0.15f;      // 표식이 터질 때는 흰 번쩍임을 더 길게
+
+    constexpr int HitDamage[3] = {10, 10, 15};
+    constexpr int MarkBonusDamage[4] = {0, 8, 20, 45};
 }
 
 bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
@@ -56,6 +59,7 @@ bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
     // 그림이 늘면 &&로 이어 붙인다.
     const std::wstring folder = GetExecutableDirectory() + L"assets\\sprites\\";
     if (!walkTexture.Load(device, folder + L"enemy_grunt_walk.png") ||
+        !dissolveTexture.Load(device, folder + L"enemy_grunt_dissolve.png") ||
         !markTexture.Load(device, folder + L"plum_mark.png"))
     {
         fputs("[Enemy] Failed to load enemy sprites.\n", stderr);
@@ -66,6 +70,12 @@ bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
 
 bool Enemy::Overlaps(float left, float top, float right, float bottom) const
 {
+    // 쓰러지는 중에는 몸이 없는 것으로 친다. (칼·쿠나이·밀어내기가 모두 이 함수를 쓴다)
+    if (IsDead())
+    {
+        return false;
+    }
+
     // 두 사각형이 겹치려면 가로로도, 세로로도 서로 걸쳐 있어야 한다.
     const float bodyLeft = feetX - bodyHalfWidth;
     const float bodyRight = feetX + bodyHalfWidth;
@@ -89,10 +99,13 @@ void Enemy::PushOutOf(float left, float top, float right, float bottom)
 
 int Enemy::TakeHit(int hit, float attackerX)
 {
-    hit = std::max(0, std::min(hit, 2));  // 0~2 밖의 값이 와도 배열 밖을 읽지 않게
+    if (IsDead())
+    {
+        return 0;
+    }
+    hit = std::max(0, std::min(hit, 2));
     flashTime = HitFlashTime;
     staggerTime = HitStaggerTime[hit];
-    // 때린 사람의 반대쪽으로 밀린다.
     const float away = feetX >= attackerX ? 1.0f : -1.0f;
     knockbackSpeed = away * HitKnockbackSpeed[hit];
 
@@ -102,17 +115,18 @@ int Enemy::TakeHit(int hit, float attackerX)
         nextHitSound = (nextHitSound + 1) % 3;
     }
 
-    // 표식이 없으면 터질 게 없다. (1·2·3타 어느 타에 맞아도 터진다)
-    if (markCount == 0)
+    // 표식이 있을 때만 터뜨린다.
+    const int popped = markCount;
+    if (popped > 0)
     {
-        return 0;
+        flashTime = BurstFlashTime;
+        markCount = 0;
+        markTime = 0.0f;
     }
 
-    // 표식을 터뜨린다: 표식은 0으로 돌아가고 몸이 더 오래 번쩍인다. (빛 이펙트는 main의 PlumBurst)
-    const int popped = markCount;
-    flashTime = BurstFlashTime;
-    markCount = 0;
-    markTime = 0.0f;
+    // 피해 = 타 피해 + 터진 표식 추가 피해
+    health -= HitDamage[hit] + MarkBonusDamage[popped];
+
     return popped;
 }
 
@@ -121,6 +135,11 @@ void Enemy::Update(float deltaTime)
     // 1. 중력: 공중이면 떨어지고, 땅에 닿으면 멈춘다.
     ApplyGravity(deltaTime);
 
+    if (IsDead())
+    {
+        dissolveAnimation.Update(deltaTime);
+        return;
+    }
     flashTime = std::max(0.0f, flashTime - deltaTime);
 
     // 맞은 직후: 걷지 않고 밀려나기만 한다. 밀리는 속도는 마찰로 점점 줄어든다.
@@ -178,6 +197,11 @@ void Enemy::UpdateMarks(float deltaTime)
 
 void Enemy::Draw(SpriteRenderer& spriteRenderer) const
 {
+    if (IsDead())
+    {
+        spriteRenderer.Draw(resources.dissolveTexture, std::round(feetX - PivotX), std::round(feetY - PivotY), FrameSize, FrameSize, facingLeft, dissolveAnimation.GetUvRect());
+        return;
+    }
     // 맞은 순간에는 몸 전체를 흰색으로 칠한다 (모양은 그대로, 색만 흰 실루엣).
     // DrawFrame은 색을 받지 않아서 같은 계산으로 직접 그린다.
     SpriteTint bodyTint;

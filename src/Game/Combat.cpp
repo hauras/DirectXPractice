@@ -8,7 +8,7 @@ namespace
 {
     // 칼이 적에게 맞은 순간 (타 = 0, 1, 2). 1·2타는 살짝 멈칫만, 3타는 더 길게 멈추고 약하게 흔든다.
     constexpr float AttackHitStop[3] = {0.03f, 0.03f, 0.06f};
-    constexpr float AttackShake[3] = {0.0f, 0.0f, 0.07f};  // 흔들림 시간. main의 ShakeTime보다 짧을수록 약하게 시작한다
+    constexpr float AttackShake[3] = {0.0f, 0.0f, 0.07f};  // 흔들림 시간. Game의 ShakeTime보다 짧을수록 약하게 시작한다
 
     // 평타로 매화 표식을 터뜨렸을 때 (터진 표식 수 = 칸 번호, 0칸은 안 씀).
     // 흔들림 세기는 남은 시간 / ShakeTime(0.12)에 비례하므로, 그보다 길면 처음 흔들림이 더 크다.

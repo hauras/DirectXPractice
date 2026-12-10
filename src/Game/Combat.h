@@ -5,11 +5,11 @@ class Player;
 class PlumBurst;
 class StaminaBar;
 
-// 주인공과 적 사이의 판정을 모아 둔 곳. main은 순서대로 부르기만 한다.
-// (판정이 main에 쌓이면 적·기술이 늘 때마다 main이 끝없이 길어진다.)
+// 주인공과 적 사이의 판정을 모아 둔 곳. Game은 순서대로 부르기만 한다.
+// (판정이 한곳에 쌓이면 적·기술이 늘 때마다 그 파일이 끝없이 길어진다.)
 namespace Combat
 {
-    // 이번 프레임의 판정이 화면에 걸어 달라는 손맛. main이 남은 값과 비교해 큰 쪽을 쓴다.
+    // 이번 프레임의 판정이 화면에 걸어 달라는 손맛. Game이 남은 값과 비교해 큰 쪽을 쓴다.
     struct HitFeedback
     {
         float hitStop = 0.0f;  // 게임을 멈출 시간 (초)

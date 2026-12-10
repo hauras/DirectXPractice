@@ -46,7 +46,7 @@ public:
         int hit = 0;
     };
     // 이번 프레임에 칼이 맞는 칸이 됐으면 칼 상자를 box에 담고 true를 한 번만 돌려준다.
-    // main이 이 상자와 적의 몸이 겹치는지 보고 맞힌다. (한 번 휘두를 때 한 번만 맞는다)
+    // Combat이 이 상자와 적의 몸이 겹치는지 보고 맞힌다. (한 번 휘두를 때 한 번만 맞는다)
     bool ConsumeAttackBox(AttackBox& box)
     {
         if (!attackBoxPending)
@@ -58,7 +58,7 @@ public:
         return true;
     }
 
-    // 돌진이 방금 도착했으면 true를 한 번만 돌려준다. main이 멈칫·화면 흔들림을 건다.
+    // 돌진이 방금 도착했으면 true를 한 번만 돌려준다. Game이 멈칫·화면 흔들림을 건다.
     bool ConsumeImpact()
     {
         const bool happened = impactPending;
@@ -150,9 +150,9 @@ private:
     float dashTargetY = 0.0f;
     float dashDuration = 0.0f;   // 출발점에서 목표까지 날아가는 데 걸리는 시간
     float dashEnemySide = 0.0f;  // 적에게 돌진할 때 적의 어느 쪽에 설지 (-1 왼쪽, +1 오른쪽). 0이면 적이 아닌 곳으로 돌진
-    bool attackBoxPending = false;  // 칼 상자를 만들었는데 main이 아직 안 가져갔는지
+    bool attackBoxPending = false;  // 칼 상자를 만들었는데 Combat이 아직 안 가져갔는지
     AttackBox pendingAttackBox;
-    bool impactPending = false;  // 도착했는데 main이 아직 멈칫을 안 걸었는지
+    bool impactPending = false;  // 도착했는데 Game이 아직 멈칫을 안 걸었는지
     DashEffects dashEffects;     // 잔상, 빛줄기, 꽃잎
     Dust dust;                   // 발밑 먼지 (달리기 발 디딤, 점프, 착지, 돌진 출발)
 

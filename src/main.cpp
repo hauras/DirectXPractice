@@ -1,25 +1,18 @@
 #include <Windows.h>
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <objbase.h>
-#include <random>
+#include <windowsx.h>
 #include "Core/Audio.h"
 #include "Core/Input.h"
-#include "Core/Paths.h"
 #include "Core/ResourceIds.h"
-#include "Game/Kunai.h"
-#include "Game/Level.h"
-#include "Game/Player.h"
+#include "Game/Game.h"
 #include "Graphics/Renderer.h"
 #include "Graphics/SpriteRenderer.h"
-#include <windowsx.h>
 
-#include "Game/Combat.h"
-#include "Game/Enemy.h"
-#include "Game/PlumBurst.h"
-#include "Game/StaminaBar.h"
+// main = 엔진 쪽 일: 창·그래픽·소리 장치를 만들고, 창 메시지를 처리하고, 매 프레임 시간을 잰다.
+// 게임 내용(맵·주인공·적·판정·카메라)은 전부 Game/Game.cpp에 있다.
 
 namespace
 {
@@ -27,22 +20,6 @@ namespace
     constexpr wchar_t WindowTitle[] = L"DirectXPractice";
     constexpr int ClientWidth = 1280;
     constexpr int ClientHeight = 720;
-
-    // 돌진이 도착한 순간의 손맛: 게임을 아주 잠깐 멈추고(히트스톱) 화면을 흔든다.
-    constexpr float HitStopTime = 0.05f;
-    constexpr float ShakeTime = 0.12f;
-    constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
-    // 칼이 적에게 맞았을 때의 멈춤·흔들림·스태미나 숫자는 Game/Combat.cpp에 있다.
-
-    // 카메라: 캐릭터를 부드럽게 따라간다. 값이 클수록 빨리 따라붙는다.
-    constexpr float CameraFollow = 10.0f;
-    constexpr float CameraFeetRatio = 0.65f;  // 발이 화면 위에서부터 이 비율 높이에 오게 한다
-
-    float ClampCamera(float value, float levelSize, float screenSize)
-    {
-        // 스테이지 밖이 보이지 않게 자른다. 스테이지가 화면보다 작으면 0에 둔다.
-        return std::max(0.0f, std::min(value, levelSize - screenSize));
-    }
 
     // 이 스레드에서 COM을 켜고(WIC에 필요), 범위를 벗어날 때 자동으로 끈다.
     struct ComScope
@@ -209,70 +186,15 @@ int main()
         return 1;
     }
 
-    Level level;
-    if (!level.Load(renderer.GetDevice(), GetExecutableDirectory() + L"assets\\levels\\stage1.txt"))
-    {
-        fputs("[Main] Level load failed.\n", stderr);
-        DestroyWindow(hwnd);
-        return 1;
-    }
-
     // 효과음. 소리 장치가 없어도 게임은 계속한다 (소리만 안 난다).
-    // Player가 이걸 가리키므로 Player보다 먼저 만든다 (나중에 없어진다).
+    // Game이 이걸 가리키므로 Game보다 먼저 만든다 (나중에 없어진다).
     Audio audio;
     audio.Initialize();
 
-    Player player;
-    if (!player.Initialize(renderer.GetDevice(), audio))
+    Game game;
+    if (!game.Initialize(renderer.GetDevice(), audio,
+                         static_cast<float>(ClientWidth), static_cast<float>(ClientHeight)))
     {
-        fputs("[Main] Player initialization failed.\n", stderr);
-        DestroyWindow(hwnd);
-        return 1;
-    }
-    player.SetLevel(&level);
-    player.SetFeetPosition(level.GetStartX(), level.GetStartY());
-
-    //적 생성
-    // 적: 그림·소리는 한 번만 불러 두고, 맵의 'E' 자리마다 적을 하나씩 만든다.
-    // enemyResources가 enemies보다 먼저 만들어져야 나중에 지워진다 (적이 그림을 가리키므로).
-    EnemyResources enemyResources;
-    if (!enemyResources.Load(renderer.GetDevice(), audio))
-    {
-        fputs("[Main] enemy initialization failed.\n", stderr);
-        DestroyWindow(hwnd);
-        return 1;
-    }
-    EnemyList enemies;
-    for (const Level::SpawnPoint& spawn : level.GetEnemySpawns())
-    {
-        auto enemy = std::make_unique<Enemy>(enemyResources);
-        enemy->SetLevel(&level);  // 없으면 벽·바닥을 모른다 (중력·충돌이 안 걸림)
-        enemy->SetFeetPosition(spawn.x, spawn.y);
-        enemies.push_back(std::move(enemy));
-    }
-
-    StaminaBar stamina;
-    if (!stamina.Initialize(renderer.GetDevice()))
-    {
-        fputs("[Main] stamina bar initialization failed.\n", stderr);
-        DestroyWindow(hwnd);
-        return 1;
-    }
-
-    // 매화 표식이 터지는 빛. 주인공보다 나중에 그려야 가려지지 않아서 main이 갖는다.
-    PlumBurst plumBurst;
-    if (!plumBurst.Initialize(renderer.GetDevice()))
-    {
-        fputs("[Main] plum burst initialization failed.\n", stderr);
-        DestroyWindow(hwnd);
-        return 1;
-    }
-
-    //수리검
-    Kunai kunai;
-    if (!kunai.Initialize(renderer.GetDevice()))
-    {
-        fputs("[Main] Kunai initialization failed.\n", stderr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -283,16 +205,6 @@ int main()
     ShowWindow(hwnd, SW_SHOW);
 
     auto previousTime = std::chrono::steady_clock::now();
-
-    // 화면 왼쪽 위의 세계 좌표. 처음엔 캐릭터 위치에 바로 맞춘다.
-    float cameraX = ClampCamera(player.GetFeetX() - ClientWidth * 0.5f, level.GetWidth(), ClientWidth);
-    float cameraY = ClampCamera(player.GetFeetY() - ClientHeight * CameraFeetRatio, level.GetHeight(), ClientHeight);
-
-    float hitStopRemaining = 0.0f;
-    float shakeRemaining = 0.0f;
-    std::mt19937 shakeRandom{2026};
-    std::uniform_real_distribution<float> shakeDirection(-1.0f, 1.0f);
-
     int exitCode = 0;
     bool running = true;
     MSG message{};
@@ -324,60 +236,12 @@ int main()
         // 창을 끌거나 디버거로 멈췄다 돌아와도 순간이동하지 않게 최대 0.1초로 자른다.
         deltaTime = std::min(deltaTime, 0.1f);
 
-        if (hitStopRemaining > 0.0f)
-        {
-            // 멈칫하는 동안은 게임 시간을 흘리지 않는다. 화면은 그대로 그린다.
-            hitStopRemaining -= deltaTime;
-        }
-        else
-        {
-            player.SetCamera(cameraX, cameraY);
-            player.Update(input, deltaTime, kunai);
-            // 적을 먼저 움직여야, 적에게 박힌 쿠나이가 이번 프레임의 적 위치를 따라간다.
-            for (const std::unique_ptr<Enemy>& enemy : enemies)
-            {
-                enemy->Update(deltaTime);
-            }
-            plumBurst.Update(deltaTime);
-            stamina.Update(deltaTime);
-            kunai.Update(deltaTime, level, enemies);
-
-            // 판정: 몸 밀어내기 → 칼 맞히기. 숫자와 규칙은 Game/Combat.cpp
-            Combat::PushEnemiesOutOfPlayer(player, enemies);
-            const Combat::HitFeedback feedback = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
-            hitStopRemaining = std::max(hitStopRemaining, feedback.hitStop);
-            shakeRemaining = std::max(shakeRemaining, feedback.shake);
-
-            if (player.ConsumeImpact())
-            {
-                hitStopRemaining = std::max(hitStopRemaining, HitStopTime);
-                shakeRemaining = std::max(shakeRemaining, ShakeTime);
-            }
-        }
-        // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
-        input.EndFrame();
-
-        // 흔들림은 남은 시간에 비례해 점점 약해진다. 픽셀아트라 정수 픽셀로만 흔든다.
-        float shakeX = 0.0f;
-        float shakeY = 0.0f;
-        if (shakeRemaining > 0.0f)
-        {
-            const float strength = ShakeStrength * (shakeRemaining / ShakeTime);
-            shakeX = std::round(shakeDirection(shakeRandom) * strength);
-            shakeY = std::round(shakeDirection(shakeRandom) * strength);
-            shakeRemaining -= deltaTime;
-        }
-
-        // 카메라는 캐릭터 쪽으로 남은 거리의 일정 비율씩 다가간다. 빠른 돌진 뒤에도 부드럽게 따라붙는다.
         const float screenWidth = static_cast<float>(renderer.GetBackBufferWidth());
         const float screenHeight = static_cast<float>(renderer.GetBackBufferHeight());
-        const float cameraTargetX = ClampCamera(player.GetFeetX() - screenWidth * 0.5f,
-                                                level.GetWidth(), screenWidth);
-        const float cameraTargetY = ClampCamera(player.GetFeetY() - screenHeight * CameraFeetRatio,
-                                                level.GetHeight(), screenHeight);
-        const float follow = std::min(1.0f, CameraFollow * deltaTime);
-        cameraX += (cameraTargetX - cameraX) * follow;
-        cameraY += (cameraTargetY - cameraY) * follow;
+
+        game.Update(input, deltaTime, screenWidth, screenHeight);
+        // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
+        input.EndFrame();
 
         if (!renderer.BeginFrame())
         {
@@ -386,20 +250,7 @@ int main()
         }
 
         spriteRenderer.Begin(renderer.GetContext(), screenWidth, screenHeight);
-        // 세계 좌표 - 카메라 = 화면 좌표. 픽셀아트가 흔들리지 않게 정수 픽셀로 맞춘다.
-        spriteRenderer.SetCameraOffset(std::round(-cameraX) + shakeX, std::round(-cameraY) + shakeY);
-        level.Draw(spriteRenderer, cameraX, cameraY, screenWidth, screenHeight);
-        for (const std::unique_ptr<Enemy>& enemy : enemies)
-        {
-            enemy->Draw(spriteRenderer);
-        }
-        player.Draw(spriteRenderer);
-        kunai.Draw(spriteRenderer);  // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
-        plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
-
-        // 화면에 붙어 있는 UI는 카메라·흔들림을 타지 않게 오프셋을 0으로 두고 그린다.
-        spriteRenderer.SetCameraOffset(0.0f, 0.0f);
-        stamina.Draw(spriteRenderer);
+        game.Draw(spriteRenderer);
         spriteRenderer.End();
 
         if (!renderer.EndFrame())
