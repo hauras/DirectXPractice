@@ -57,6 +57,15 @@
     <ClCompile Include="src\Game\Kunai.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\ExplosiveKunai.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\KunaiSelector.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\PiercingKunai.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Player.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
@@ -105,6 +114,15 @@
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Kunai.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\ExplosiveKunai.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\KunaiSelector.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\PiercingKunai.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Player.h">
@@ -209,6 +227,18 @@
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai_explosive_plum.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai_piercing.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\pierce_trail.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\pierce_impact.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\tile.png">

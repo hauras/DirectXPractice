@@ -69,11 +69,14 @@ bool Game::Initialize(ID3D11Device* device, Audio& audio, float newScreenWidth, 
         enemies.push_back(std::move(enemy));
     }
 
-    if (!kunai.Initialize(device) || !plumBurst.Initialize(device) || !stamina.Initialize(device))
+    if (!kunaiResources.Load(device) || !plumBurst.Initialize(device) || !stamina.Initialize(device) ||
+        !kunaiSelector.Initialize(device))
     {
         fputs("[Game] Kunai / plum burst / stamina bar initialization failed.\n", stderr);
         return false;
     }
+    // 처음엔 주머니 안의 기본 쿠나이 (화면에는 없다)
+    kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
 
     // 처음엔 카메라를 캐릭터 위치에 바로 맞춘다.
     cameraX = ClampCamera(player.GetFeetX() - screenWidth * 0.5f, level.GetWidth(), screenWidth);
@@ -111,12 +114,24 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
 
     UpdateShake(deltaTime);
     UpdateCamera(deltaTime);
+
+    // UI는 멈춤·슬로모션과 상관없이 실제 시간으로 움직인다.
+    kunaiSelector.Update(deltaTime, player.GetSelectedKunai(), stamina.GetValue());
 }
 
 void Game::UpdateWorld(const Input& input, float deltaTime)
 {
     player.SetCamera(cameraX, cameraY);
-    player.Update(input, deltaTime, kunai);
+    player.Update(input, deltaTime, *kunai, stamina);
+
+    // 주인공이 쿠나이를 놓았으면 종류에 맞는 쿠나이를 새로 만들어 던진다.
+    // 예전 쿠나이는 unique_ptr이 알아서 지운다. player.Update가 끝난 뒤라 안전하다.
+    Player::ThrowRequest request;
+    if (player.ConsumeThrow(request))
+    {
+        kunai = CreateKunai(request.kind, kunaiResources);
+        kunai->Throw(request.startX, request.startY, request.directionX, request.directionY);
+    }
 
     // 적을 먼저 움직여야, 적에게 박힌 쿠나이가 이번 프레임의 적 위치를 따라간다.
     for (const std::unique_ptr<Enemy>& enemy : enemies)
@@ -127,15 +142,16 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
 
     plumBurst.Update(deltaTime);
     stamina.Update(deltaTime);
-    kunai.Update(deltaTime, level, enemies);
+    kunai->Update(deltaTime, level, enemies);
 
     // 판정: 몸 밀어내기 → 칼 맞히기 → 적 할퀴기. 숫자와 규칙은 Game/Combat.cpp
     // 칼을 먼저 본다: 같은 순간이면 주인공 칼이 이기고, 맞은 적의 할퀴기는 끊긴다.
     Combat::PushEnemiesOutOfPlayer(player, enemies);
     const Combat::HitFeedback attack = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
     const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies, stamina);
-    hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop});
-    shakeRemaining = std::max({shakeRemaining, attack.shake, hurt.shake});
+    const Combat::HitFeedback blast = Combat::ResolveKunaiExplosion(*kunai, enemies, plumBurst);
+    hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop, blast.hitStop});
+    shakeRemaining = std::max({shakeRemaining, attack.shake, hurt.shake, blast.shake});
     if (hurt.perfectDodge)
     {
         slowMotionRemaining = SlowMotionTime;
@@ -155,7 +171,7 @@ void Game::RemoveGoneEnemies()
     {
         if ((*it)->IsGone())
         {
-            kunai.ForgetEnemy(it->get());  // 쿠나이가 이 적에게 박혀 있었으면 쿠나이도 없앤다 (erase 전에!)
+            kunai->ForgetEnemy(it->get());  // 쿠나이가 이 적에게 박혀 있었으면 쿠나이도 없앤다 (erase 전에!)
             it = enemies.erase(it);        // 빼고, 그 다음 적을 받는다
         }
         else
@@ -200,10 +216,11 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         enemy->Draw(spriteRenderer);
     }
     player.Draw(spriteRenderer);
-    kunai.Draw(spriteRenderer);      // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
+    kunai->Draw(spriteRenderer);      // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
     plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
 
     // 화면에 붙어 있는 UI는 카메라·흔들림을 타지 않게 오프셋을 0으로 두고 그린다.
     spriteRenderer.SetCameraOffset(0.0f, 0.0f);
     stamina.Draw(spriteRenderer);
+    kunaiSelector.Draw(spriteRenderer, kunaiResources, screenHeight);
 }

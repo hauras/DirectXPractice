@@ -6,7 +6,9 @@
 
 #include "Core/Paths.h"
 #include "Game/Enemy.h"
+#include "Game/ExplosiveKunai.h"  // CreateKunai가 자식을 만든다 (부모 헤더는 자식을 모른다)
 #include "Game/Level.h"
+#include "Game/PiercingKunai.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
@@ -26,14 +28,45 @@ namespace
     constexpr float SampleStep = 2.0f;    // 칼끝이 지나는 선을 이 간격으로 검사한다
 }
 
-bool Kunai::Initialize(ID3D11Device* device)
+const KunaiInfo& GetKunaiInfo(KunaiKind kind)
 {
-    if (!texture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\kunai.png"))
+    // KunaiKind 순서대로 적는다.
+    static const KunaiInfo infos[KunaiKindCount] = {
+        {0.0f},   // Normal
+        {35.0f},  // Explosive
+        {25.0f},  // Piercing
+    };
+    return infos[static_cast<int>(kind)];
+}
+
+bool KunaiResources::Load(ID3D11Device* device)
+{
+    const std::wstring folder = GetExecutableDirectory() + L"assets\\sprites\\";
+    if (!normal.Load(device, folder + L"kunai.png") ||
+        !explosive.Load(device, folder + L"kunai_explosive_plum.png") ||
+        !piercing.Load(device, folder + L"kunai_piercing.png") ||
+        !trail.Load(device, folder + L"dash_streak.png") ||
+        !pierceTrail.Load(device, folder + L"pierce_trail.png") ||
+        !pierceImpact.Load(device, folder + L"pierce_impact.png"))
     {
-        fputs("[Kunai] Failed to load kunai.png.\n", stderr);
+        fputs("[Kunai] Failed to load kunai sprites.\n", stderr);
         return false;
     }
-    return trailTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\dash_streak.png");
+    return true;
+}
+
+std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources)
+{
+    switch (kind)
+    {
+    case KunaiKind::Explosive:
+        return std::make_unique<ExplosiveKunai>(resources);
+    case KunaiKind::Piercing:
+        return std::make_unique<PiercingKunai>(resources);
+    case KunaiKind::Normal:
+    default:
+        return std::make_unique<Kunai>(resources);
+    }
 }
 
 void Kunai::Throw(float startX, float startY, float newDirectionX, float newDirectionY)
@@ -83,6 +116,8 @@ void Kunai::Stop()
 
 void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
 {
+    UpdateEffects(deltaTime);  // 어떤 상태든 자식 이펙트(관통 섬광)의 시간은 흐른다
+
     if (state != State::Flying)
     {
         trailTimeRemaining = std::max(0.0f, trailTimeRemaining - deltaTime);
@@ -92,6 +127,12 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
     {
         x = stuckEnemy->GetFeetX() + stickOffsetX;
         y = stuckEnemy->GetFeetY() + stickOffsetY;
+        UpdateStuck(deltaTime);  // 적을 따라 움직인 자리에서 (폭화는 여기서 터진다)
+        return;
+    }
+    if (state == State::Stuck)
+    {
+        UpdateStuck(deltaTime);  // 벽·바닥에 박힌 것도
         return;
     }
     if (state != State::Flying)
@@ -141,6 +182,12 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             {
                 continue;
             }
+            // 기본은 표식 1개 (최대 3), 폭화는 피해와 표식 2개.
+            // 관통은 false를 돌려준다: 박히지 않고 다음 적, 다음 검사점으로 계속 간다.
+            if (!OnHitEnemy(*enemy, sampleX, sampleY))
+            {
+                continue;
+            }
             x = sampleX + directionX * (StickDepth - TipDistance);
             y = sampleY + directionY * (StickDepth - TipDistance);
             UpdateTrailEnd();
@@ -148,7 +195,6 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             stickOffsetX = x - stuckEnemy->GetFeetX();
             stickOffsetY = y - stuckEnemy->GetFeetY();
             state = State::StuckEnemy;
-            enemy->AddMark();  // 박힐 때마다 매화 표식이 하나 쌓인다 (최대 3)
             return;
         }
         Level::SolidRect hitRect;
@@ -212,23 +258,33 @@ void Kunai::ForgetEnemy(const Enemy* enemy)
 void Kunai::UpdateTrailEnd()
 {
     const float travelled = (x - launchX) * directionX + (y - launchY) * directionY;
-    trailLength = std::max(0.0f, std::min(travelled, TrailMaxLength));
+    trailLength = std::max(0.0f, std::min(travelled, GetTrailStyle().maxLength));
     trailEndX = x - directionX * TrailAnchor;
     trailEndY = y - directionY * TrailAnchor;
     trailTimeRemaining = TrailLife;
+}
+
+Kunai::TrailStyle Kunai::GetTrailStyle() const
+{
+    // 기본 쿠나이: 짧은 분홍 궤적
+    return TrailStyle{&resources.trail, SpriteTint{0.95f, 0.52f, 0.88f, 0.7f, 0.65f}, TrailMaxLength, TrailHeight};
 }
 
 void Kunai::Draw(SpriteRenderer& spriteRenderer) const
 {
     if (trailLength > 0.0f && trailTimeRemaining > 0.0f)
     {
+        const TrailStyle style = GetTrailStyle();
         const float centerX = trailEndX - directionX * trailLength * 0.5f;
         const float centerY = trailEndY - directionY * trailLength * 0.5f;
-        const float opacity = 0.65f * trailTimeRemaining / TrailLife;
-        const SpriteTint tint{0.95f, 0.52f, 0.88f, 0.7f, opacity};
-        spriteRenderer.Draw(trailTexture, centerX - trailLength * 0.5f, centerY - TrailHeight * 0.5f,
-                            trailLength, TrailHeight, false, UvRect{}, rotation, tint);
+        SpriteTint tint = style.tint;
+        tint.opacity = style.tint.opacity * trailTimeRemaining / TrailLife;  // 박히면 짧게 흐려진다
+        spriteRenderer.Draw(*style.texture, centerX - trailLength * 0.5f, centerY - style.height * 0.5f,
+                            trailLength, style.height, false, UvRect{}, rotation, tint);
     }
+
+    // 쿠나이가 없어도(None) 남은 이펙트는 그린다. 그래서 아래 return보다 위에 둔다.
+    DrawEffects(spriteRenderer);
 
     if (state == State::None)
     {
@@ -236,7 +292,7 @@ void Kunai::Draw(SpriteRenderer& spriteRenderer) const
     }
 
     // 기준점이 가운데이므로 왼쪽 위 = 가운데 - 크기의 절반.
-    spriteRenderer.Draw(texture,
+    spriteRenderer.Draw(GetSprite(),
                         std::round(x - SpriteWidth * 0.5f), std::round(y - SpriteHeight * 0.5f),
                         SpriteWidth, SpriteHeight,
                         false, UvRect{}, rotation);

@@ -4,13 +4,14 @@
 #include "Game/CharacterBase.h"
 #include "Game/DashEffects.h"
 #include "Game/Dust.h"
+#include "Game/Kunai.h"  // KunaiKind (enum은 이름만 미리 적어 둘 수 없어서 헤더를 가져온다)
 #include "Graphics/SpriteAnimation.h"
 #include "Graphics/Texture.h"
 
 class Enemy;
 class Input;
-class Kunai;
 class SpriteRenderer;
+class StaminaBar;
 
 // 주인공. 발 위치와 바라보는 방향은 CharacterBase에 있고, 여기는 지금 동작을 들고 있다.
 // 입력을 받아 움직이고, 지금 동작에 맞는 스프라이트 프레임을 그린다.
@@ -23,8 +24,34 @@ public:
     bool Initialize(ID3D11Device* device, Audio& audio);
 
     // 입력으로 이동한다. 왼쪽 클릭은 칼 베기(3연타), 오른쪽 클릭은 kunai 던지기,
-    // R 키는 kunai 쪽으로 돌진, Shift는 회피다.
-    void Update(const Input& input, float deltaTime, Kunai& kunai);
+    // R 키는 kunai 쪽으로 돌진, Shift는 회피, 숫자키 1·2는 쿠나이 종류 고르기다.
+    // 폭화 쿠나이는 던질 때 stamina를 쓴다.
+    void Update(const Input& input, float deltaTime, Kunai& kunai, StaminaBar& stamina);
+
+    // 쿠나이를 놓는 순간의 던지기 요청. 쿠나이는 Game이 종류에 맞게 새로 만들어 던진다.
+    // (Player가 직접 바꾸면 Update 도중에 자기가 들고 있는 Kunai&를 지워 버릴 수 있다)
+    struct ThrowRequest
+    {
+        float startX = 0.0f;
+        float startY = 0.0f;
+        float directionX = 0.0f;
+        float directionY = 0.0f;
+        KunaiKind kind = KunaiKind::Normal;
+    };
+    // 이번 프레임에 쿠나이를 놓았으면 요청을 담고 true를 한 번만 돌려준다.
+    bool ConsumeThrow(ThrowRequest& request)
+    {
+        if (!throwPending)
+        {
+            return false;
+        }
+        throwPending = false;
+        request = pendingThrow;
+        return true;
+    }
+    KunaiKind GetSelectedKunai() const { return selectedKunai; }
+    // 쿠나이마다 쓰는 스태미나는 Kunai.cpp의 GetKunaiInfo 표에 있다.
+
     void Draw(SpriteRenderer& spriteRenderer) const;
 
     // 화면 왼쪽 위의 세계 좌표. 마우스(화면 좌표)를 세계 좌표로 바꿀 때 쓴다.
@@ -91,9 +118,9 @@ private:
     void ChangeState(State newState);
     void StartAttackHit(const Input& input, int hit); // 왼쪽 클릭: hit번째 타(0~2)를 처음 칸부터 시작
     void UpdateAttack(const Input& input, float deltaTime, Kunai& kunai); // Attack 상태일 때 매 프레임
-    void StartThrow(const Input& input);             // 오른쪽 클릭: 방향과 목표를 정하고 Throw 상태로
+    void StartThrow(const Input& input, StaminaBar& stamina); // 오른쪽 클릭: 방향·목표·종류를 정하고 Throw 상태로
     void UpdateThrow(const Input& input, float deltaTime, Kunai& kunai); // Throw 상태일 때 매 프레임
-    void ReleaseKunai(Kunai& kunai);                 // 던지기 3번 칸에서 쿠나이를 놓음
+    void ReleaseKunai();                             // 던지기 3번 칸에서 쿠나이를 놓음 (던지기 요청을 남김)
     void StartDash(const Kunai& kunai);              // R 키: 지금 쿠나이 위치를 목표로 Dash 상태로
     void AimDashAtEnemy(const Enemy& enemy);         // 쿠나이가 박힌 적의 바로 앞(dashEnemySide 쪽)을 도착 지점으로
     void UpdateDash(float deltaTime, Kunai& kunai);  // Dash 상태일 때 매 프레임
@@ -132,6 +159,10 @@ private:
     float throwTargetX = 0.0f;   // 클릭한 순간의 마우스 위치 (쿠나이가 날아갈 곳)
     float throwTargetY = 0.0f;
     bool kunaiReleased = false;  // 이번 던지기에서 쿠나이를 이미 놓았는지
+    KunaiKind selectedKunai = KunaiKind::Normal;  // 숫자키로 고른 쿠나이
+    KunaiKind throwKind = KunaiKind::Normal;      // 이번 던지기에 실제로 나갈 쿠나이 (스태미나가 모자라면 기본)
+    bool throwPending = false;   // 쿠나이를 놓았는데 Game이 아직 안 가져갔는지
+    ThrowRequest pendingThrow;
 
     int attackHit = 0;           // 지금 몇 번째 타인지 (0~2)
     int attackFrame = 0;         // 공격 시트에서 지금 보여 주는 칸 (0~10)

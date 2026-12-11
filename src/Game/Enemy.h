@@ -76,6 +76,9 @@ public:
     static constexpr int MaxHealth = 30;
     bool IsDead() const { return health <=0; }
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
+
+    // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 터뜨리지 않는다 (표식은 평타로만 터진다).
+    void TakeDamage(int damage, float attackerX);
 private:
     void UpdateMarks(float deltaTime);  // 표식 남은 시간 줄이기, 맥박 시계 돌리기
 
@@ -111,6 +114,8 @@ private:
     float attackCooldown = 0.0f;  // 0이 될 때까지 다시 공격하지 않는다
     bool attackBoxPending = false;
     AttackBox pendingAttackBox;
+
+    void ReactToHit(int hit, float attackerX);  // 흰 번쩍·피격음·멈칫·밀림·공격 끊기 (맞으면 늘 하는 것)
 };
 // 스테이지에 있는 적 전부. 적은 복사할 수 없는 그림 참조를 갖고 있고, 쿠나이가 적을 가리키므로
 // 목록이 커져도 주소가 바뀌지 않게 unique_ptr로 하나씩 따로 만든다.

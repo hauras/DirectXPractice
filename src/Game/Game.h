@@ -2,6 +2,7 @@
 #include <random>
 #include "Game/Enemy.h"
 #include "Game/Kunai.h"
+#include "Game/KunaiSelector.h"
 #include "Game/Level.h"
 #include "Game/Player.h"
 #include "Game/PlumBurst.h"
@@ -42,9 +43,13 @@ private:
     Player player;
     EnemyResources enemyResources;
     EnemyList enemies;
-    Kunai kunai;
+    // 쿠나이 그림은 쿠나이보다 위에: 지울 때 쿠나이가 먼저 지워지고 그림이 나중에 지워진다.
+    KunaiResources kunaiResources;
+    // 던질 때마다 종류에 맞게 새로 만든다 (기본/폭화). 처음부터 늘 하나 있어서 nullptr일 때가 없다.
+    std::unique_ptr<Kunai> kunai;
     PlumBurst plumBurst;  // 주인공보다 나중에 그려야 가려지지 않는다
     StaminaBar stamina;
+    KunaiSelector kunaiSelector;  // 왼쪽 아래 쿠나이 고르기 표시
 
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
