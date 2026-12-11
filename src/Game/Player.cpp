@@ -8,6 +8,7 @@
 #include "Game/Enemy.h"
 #include "Game/Kunai.h"
 #include "Game/Level.h"
+#include "Game/StaminaBar.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
@@ -130,8 +131,22 @@ bool Player::Initialize(ID3D11Device* device, Audio& newAudio)
            dust.Initialize(device);
 }
 
-void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
+void Player::Update(const Input& input, float deltaTime, Kunai& kunai, StaminaBar& stamina)
 {
+    // 숫자키로 쿠나이 종류를 고른다. 어떤 동작 중이든 바꿀 수 있다.
+    if (input.WasPressed('1'))
+    {
+        selectedKunai = KunaiKind::Normal;
+    }
+    if (input.WasPressed('2'))
+    {
+        selectedKunai = KunaiKind::Explosive;
+    }
+    if (input.WasPressed('3'))
+    {
+        selectedKunai = KunaiKind::Piercing;
+    }
+
     // 이펙트는 동작과 상관없이 계속 흐려지고 흩날린다.
     dashEffects.Update(deltaTime);
     dust.Update(deltaTime);
@@ -221,7 +236,7 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
 
     if (input.WasRightClicked())
     {
-        StartThrow(input);
+        StartThrow(input, stamina);
         // 아래의 상태 전환이 방금 바꾼 Throw 상태를 덮어쓰지 않게 바로 끝낸다.
         return;
     }
@@ -603,8 +618,17 @@ void Player::UpdateAttack(const Input& input, float deltaTime, Kunai& kunai)
     }
 }
 
-void Player::StartThrow(const Input& input)
+void Player::StartThrow(const Input& input, StaminaBar& stamina)
 {
+    // 고른 쿠나이의 스태미나가 있으면 그걸, 모자라면 기본 쿠나이가 나간다 (던지기 → 돌진 흐름을 끊지 않는다).
+    // 비용은 종류마다 GetKunaiInfo 표에서 읽으므로 종류가 늘어도 이 코드는 그대로다.
+    const float cost = GetKunaiInfo(selectedKunai).cost;
+    throwKind = KunaiKind::Normal;
+    if (cost <= 0.0f || stamina.TrySpend(cost))
+    {
+        throwKind = selectedKunai;
+    }
+
     // 마우스는 화면 좌표라, 카메라 위치를 더해 세계 좌표로 바꾼다.
     const float mouseWorldX = input.GetMouseX() + cameraX;
     const float mouseWorldY = input.GetMouseY() + cameraY;
@@ -637,7 +661,7 @@ void Player::UpdateThrow(const Input& input, float deltaTime, Kunai& kunai)
     // 프레임이 느리면 한 번에 칸을 건너뛸 수 있으므로 ==가 아니라 >=로 본다.
     if (!kunaiReleased && throwAnimation.GetFrame() >= ThrowReleaseFrame)
     {
-        ReleaseKunai(kunai);
+        ReleaseKunai();
         kunaiReleased = true;
     }
 
@@ -649,7 +673,7 @@ void Player::UpdateThrow(const Input& input, float deltaTime, Kunai& kunai)
     }
 }
 
-void Player::ReleaseKunai(Kunai& kunai)
+void Player::ReleaseKunai()
 {
     // 바라보는 쪽: 오른쪽이면 +1, 왼쪽이면 -1
     const float facing = facingLeft ? -1.0f : 1.0f;
@@ -661,7 +685,10 @@ void Player::ReleaseKunai(Kunai& kunai)
     const float aimX = throwTargetX - handX;
     const float aimY = throwTargetY - handY;
 
-    kunai.Throw(handX, handY, aimX, aimY);}
+    // 직접 던지지 않고 요청만 남긴다. Game이 이 종류의 쿠나이를 새로 만들어 던진다.
+    pendingThrow = ThrowRequest{handX, handY, aimX, aimY, throwKind};
+    throwPending = true;
+}
 
 bool Player::TryStartDash(const Input& input, Kunai& kunai)
 {

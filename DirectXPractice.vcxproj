@@ -173,6 +173,9 @@
     <ClCompile Include="src\Game\Dust.cpp" />
     <ClCompile Include="src\Core\Audio.cpp" />
     <ClCompile Include="src\Game\Kunai.cpp" />
+    <ClCompile Include="src\Game\ExplosiveKunai.cpp" />
+    <ClCompile Include="src\Game\KunaiSelector.cpp" />
+    <ClCompile Include="src\Game\PiercingKunai.cpp" />
     <ClCompile Include="src\Game\Level.cpp" />
     <ClCompile Include="src\Game\Player.cpp" />
     <ClCompile Include="src\Graphics\Renderer.cpp" />
@@ -193,6 +196,9 @@
     <ClInclude Include="src\Game\PlumBurst.h" />
     <ClInclude Include="src\Game\StaminaBar.h" />
     <ClInclude Include="src\Game\Kunai.h" />
+    <ClInclude Include="src\Game\ExplosiveKunai.h" />
+    <ClInclude Include="src\Game\KunaiSelector.h" />
+    <ClInclude Include="src\Game\PiercingKunai.h" />
     <ClInclude Include="src\Game\Player.h" />
     <ClInclude Include="src\Game\Level.h" />
     <ClInclude Include="src\Graphics\GraphicsLog.h" />
@@ -288,6 +294,18 @@
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai_explosive_plum.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\kunai_piercing.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\pierce_trail.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\pierce_impact.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\tile.png">

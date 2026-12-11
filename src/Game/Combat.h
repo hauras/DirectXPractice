@@ -1,6 +1,7 @@
 #pragma once
 #include "Game/Enemy.h"  // EnemyList
 
+class Kunai;
 class Player;
 class PlumBurst;
 class StaminaBar;
@@ -30,4 +31,7 @@ namespace Combat
     // 돌진·회피 중에는 맞지 않는다. 회피 시작 직후에 닿으면 완벽 회피:
     // 스태미나를 크게 채우고, 때린 적에게 표식 +1, 주인공은 큰 흰 잔상과 꽃잎.
     HitFeedback ResolveEnemyAttacks(Player& player, EnemyList& enemies, StaminaBar& stamina);
+
+    // 폭화 쿠나이가 터졌으면 둘레의 모든 적에게 피해를 주고 매화 빛을 띄운다. 표식은 안 터뜨린다.
+    HitFeedback ResolveKunaiExplosion(Kunai& kunai, EnemyList& enemies, PlumBurst& plumBurst);
 }

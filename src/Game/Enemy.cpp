@@ -129,25 +129,7 @@ int Enemy::TakeHit(int hit, float attackerX)
         return 0;
     }
     hit = std::max(0, std::min(hit, 2));
-    flashTime = HitFlashTime;
-    staggerTime = HitStaggerTime[hit];
-    const float away = feetX >= attackerX ? 1.0f : -1.0f;
-    knockbackSpeed = away * HitKnockbackSpeed[hit];
-
-    if (resources.audio)
-    {
-        resources.audio->Play(resources.hitSounds[nextHitSound], HitSoundVolume);
-        nextHitSound = (nextHitSound + 1) % 3;
-    }
-
-    // 예고나 할퀴기 중에 맞으면 공격이 끊긴다 (먼저 때리면 이긴다).
-    if (state == State::Windup || state == State::Strike)
-    {
-        attackCooldown = InterruptCooldown;
-    }
-    state = State::Patrol;
-    stateTime = 0.0f;
-    attackBoxPending = false;
+    ReactToHit(hit, attackerX);                              // ★ 옮긴 부분을 부르기만 한다
 
     // 표식이 있을 때만 터뜨린다.
     const int popped = markCount;
@@ -160,7 +142,6 @@ int Enemy::TakeHit(int hit, float attackerX)
 
     // 피해 = 타 피해 + 터진 표식 추가 피해
     health -= HitDamage[hit] + MarkBonusDamage[popped];
-
     return popped;
 }
 
@@ -268,6 +249,39 @@ void Enemy::UpdateAttack(float deltaTime)
         stateTime = 0.0f;
         attackCooldown = AttackCooldown;
     }
+}
+
+void Enemy::TakeDamage(int damage, float attackerX)
+{
+    if (IsDead())
+    {
+        return;
+    }
+    ReactToHit(0, attackerX);  // 1타만큼 살짝 멈칫·밀림
+    health -= damage;     
+}
+
+void Enemy::ReactToHit(int hit, float attackerX)
+{
+    flashTime = HitFlashTime;
+    staggerTime = HitStaggerTime[hit];
+    const float away = feetX >= attackerX ? 1.0f : -1.0f;
+    knockbackSpeed = away * HitKnockbackSpeed[hit];
+
+    if (resources.audio)
+    {
+        resources.audio->Play(resources.hitSounds[nextHitSound], HitSoundVolume);
+        nextHitSound = (nextHitSound + 1) % 3;
+    }
+
+    // 예고나 할퀴기 중에 맞으면 공격이 끊긴다 (먼저 때리면 이긴다).
+    if (state == State::Windup || state == State::Strike)
+    {
+        attackCooldown = InterruptCooldown;
+    }
+    state = State::Patrol;
+    stateTime = 0.0f;
+    attackBoxPending = false;  // 할퀴는 순간에 맞았으면 그 할퀴기 상자도 없앤다
 }
 
 void Enemy::UpdateMarks(float deltaTime)

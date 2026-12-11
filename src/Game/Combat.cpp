@@ -1,5 +1,6 @@
 #include "Game/Combat.h"
 #include <algorithm>
+#include "Game/Kunai.h"
 #include "Game/Player.h"
 #include "Game/PlumBurst.h"
 #include "Game/StaminaBar.h"
@@ -29,6 +30,13 @@ namespace
     // 완벽 회피: 스태미나를 크게 채운다. 피한 순간을 강조하려고 아주 짧게 멈춘다 (슬로모션은 Game이 건다).
     constexpr float StaminaPerPerfectDodge = 25.0f;
     constexpr float PerfectDodgeHitStop = 0.04f;
+
+    // 폭화 쿠나이가 터질 때 (맞는 순간 피해는 ExplosiveKunai.cpp)
+    constexpr float ExplosionRadius = 110.0f;  // 터진 자리에서 이 거리 안에 몸이 걸친 적이 맞는다
+    constexpr int ExplosionDamage = 12;
+    constexpr int ExplosionBurstSize = 2;      // 매화 빛 크기 (표식 2개 터질 때와 같은 크기)
+    constexpr float ExplosionHitStop = 0.06f;
+    constexpr float ExplosionShake = 0.18f;
 }
 
 namespace Combat
@@ -128,6 +136,32 @@ namespace Combat
             {
                 feedback.hitStop = std::max(feedback.hitStop, PlayerHurtHitStop);
                 feedback.shake = std::max(feedback.shake, PlayerHurtShake);
+            }
+        }
+        return feedback;
+    }
+
+    HitFeedback ResolveKunaiExplosion(Kunai& kunai, EnemyList& enemies, PlumBurst& plumBurst)
+    {
+        HitFeedback feedback;
+        float x = 0.0f;
+        float y = 0.0f;
+        if (!kunai.ConsumeExplosion(x, y))
+        {
+            return feedback;
+        }
+
+        plumBurst.Spawn(x, y, ExplosionBurstSize);
+        feedback.hitStop = ExplosionHitStop;
+        feedback.shake = ExplosionShake;
+
+        // 둘레를 사각형으로 보고, 몸이 걸친 적을 모두 맞힌다.
+        for (const std::unique_ptr<Enemy>& enemy : enemies)
+        {
+            if (enemy->Overlaps(x - ExplosionRadius, y - ExplosionRadius,
+                                x + ExplosionRadius, y + ExplosionRadius))
+            {
+                enemy->TakeDamage(ExplosionDamage, x);  // 터진 자리 반대쪽으로 밀린다
             }
         }
         return feedback;
