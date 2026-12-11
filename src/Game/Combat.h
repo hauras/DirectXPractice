@@ -14,6 +14,7 @@ namespace Combat
     {
         float hitStop = 0.0f;  // 게임을 멈출 시간 (초)
         float shake = 0.0f;    // 화면을 흔들 시간 (초). 길수록 처음 흔들림도 크다
+        bool perfectDodge = false;  // 완벽 회피가 됐다. Game이 슬로모션을 건다
     };
 
     // 몸끼리 서로 뚫고 지나가지 않게, 주인공과 겹친 적을 옆으로 밀어낸다.
@@ -26,6 +27,7 @@ namespace Combat
                                     PlumBurst& plumBurst, StaminaBar& stamina);
 
     // 적의 할퀴기 상자가 주인공 몸과 겹치는지 본다. (지금은 멈춤·흔들림만. 주인공 체력은 다음 단계)
-    // 돌진 중에는 맞지 않는다.
-    HitFeedback ResolveEnemyAttacks(const Player& player, EnemyList& enemies);
+    // 돌진·회피 중에는 맞지 않는다. 회피 시작 직후에 닿으면 완벽 회피:
+    // 스태미나를 크게 채우고, 때린 적에게 표식 +1, 주인공은 큰 흰 잔상과 꽃잎.
+    HitFeedback ResolveEnemyAttacks(Player& player, EnemyList& enemies, StaminaBar& stamina);
 }

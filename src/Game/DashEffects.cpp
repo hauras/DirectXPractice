@@ -20,6 +20,15 @@ namespace
     constexpr float GhostOpacity = 0.55f;  // 처음 투명도
     constexpr SpriteTint GhostColor{0.45f, 0.32f, 0.78f, 1.0f, 1.0f};
 
+    // 회피 잔상: 흰 단색 실루엣. 돌진 잔상보다 빨리 사라져서 끊긴 발자국처럼 보인다.
+    constexpr SpriteTint DodgeGhostColor{1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    constexpr float DodgeGhostLife = 0.25f;
+    constexpr float DodgeGhostOpacity = 0.5f;
+    // 완벽 회피: 피한 자리에 남는 크고 밝은 흰 잔상. 발을 기준으로 이만큼 커진다.
+    constexpr float PerfectGhostLife = 0.4f;
+    constexpr float PerfectGhostOpacity = 0.9f;
+    constexpr float PerfectGhostScale = 1.25f;
+
     // 빛줄기: 출발점부터 지금 위치까지 이어지고, 도착하면 가늘어지며 사라진다.
     constexpr float StreakThickness = 14.0f;
     constexpr float StreakLife = 0.30f;
@@ -88,7 +97,8 @@ void DashEffects::OnDashMove(float fromX, float fromY, float toX, float toY,
     {
         distanceSinceGhost -= GhostSpacing;
         const float t = (length - distanceSinceGhost) / length;
-        ghosts.push_back(Ghost{fromX + moveX * t, fromY + moveY * t, flipX, uv, rotation, 0.0f});
+        ghosts.push_back(Ghost{fromX + moveX * t, fromY + moveY * t, flipX, uv, rotation, 0.0f,
+                               GhostColor, GhostLife, GhostOpacity, 1.0f});
     }
 
     distanceSincePetal += length;
@@ -110,6 +120,25 @@ void DashEffects::OnDashArrive(float feetX, float feetY)
     streak.age = 0.0f;
 
     // 도착 지점에서 꽃잎이 사방으로 한 번 터진다.
+    BurstPetals(feetX, feetY);
+}
+
+void DashEffects::SpawnDodgeGhost(float feetX, float feetY, bool flipX, const UvRect& uv)
+{
+    ghosts.push_back(Ghost{feetX, feetY, flipX, uv, 0.0f, 0.0f,
+                           DodgeGhostColor, DodgeGhostLife, DodgeGhostOpacity, 1.0f});
+}
+
+void DashEffects::OnPerfectDodge(float feetX, float feetY, bool flipX, const UvRect& uv)
+{
+    // 흰 잔상이 크게 한 번 번쩍이고, 이때만 매화 꽃잎이 나와서 "보상"처럼 보이게 한다.
+    ghosts.push_back(Ghost{feetX, feetY, flipX, uv, 0.0f, 0.0f,
+                           DodgeGhostColor, PerfectGhostLife, PerfectGhostOpacity, PerfectGhostScale});
+    BurstPetals(feetX, feetY);
+}
+
+void DashEffects::BurstPetals(float feetX, float feetY)
+{
     const float centerY = feetY - BodyCenterY;
     for (int i = 0; i < PetalBurstCount; ++i)
     {
@@ -142,7 +171,7 @@ void DashEffects::Update(float deltaTime)
     }
     // 수명이 다한 것은 지운다. (remove_if로 뒤로 모은 뒤 한 번에 지운다)
     ghosts.erase(std::remove_if(ghosts.begin(), ghosts.end(),
-                                [](const Ghost& ghost) { return ghost.age >= GhostLife; }),
+                                [](const Ghost& ghost) { return ghost.age >= ghost.life; }),
                  ghosts.end());
 
     const float drag = std::max(0.0f, 1.0f - PetalDrag * deltaTime);
@@ -193,11 +222,14 @@ void DashEffects::DrawBehind(SpriteRenderer& spriteRenderer, const Texture& dash
 
     for (const Ghost& ghost : ghosts)
     {
-        SpriteTint tint = GhostColor;
-        tint.opacity = GhostOpacity * (1.0f - ghost.age / GhostLife);
+        SpriteTint tint = ghost.color;
+        tint.opacity = ghost.opacity * (1.0f - ghost.age / ghost.life);
+        // 발을 기준으로 키운다: 발 자리는 그대로이고 몸만 커진다.
+        const float size = FrameSize * ghost.scale;
         spriteRenderer.Draw(dashTexture,
-                            std::round(ghost.feetX - PivotX), std::round(ghost.feetY - PivotY),
-                            FrameSize, FrameSize, ghost.flipX, ghost.uv, ghost.rotation, tint);
+                            std::round(ghost.feetX - PivotX * ghost.scale),
+                            std::round(ghost.feetY - PivotY * ghost.scale),
+                            size, size, ghost.flipX, ghost.uv, ghost.rotation, tint);
     }
 }
 

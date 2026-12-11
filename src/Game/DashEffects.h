@@ -25,6 +25,11 @@ public:
                     bool flipX, const UvRect& uv, float rotation);
     void OnDashArrive(float feetX, float feetY);
 
+    // 회피: 지금 자리에 흰 잔상 하나를 찍는다. 회피하는 동안 Player가 일정 시간마다 부른다.
+    void SpawnDodgeGhost(float feetX, float feetY, bool flipX, const UvRect& uv);
+    // 완벽 회피: 크고 밝은 흰 잔상 하나 + 매화 꽃잎이 사방으로 터진다.
+    void OnPerfectDodge(float feetX, float feetY, bool flipX, const UvRect& uv);
+
     void Update(float deltaTime);
 
     // 캐릭터 뒤에 그릴 것 (빛줄기, 잔상). 잔상은 캐릭터 돌진 그림을 쓴다.
@@ -40,7 +45,13 @@ private:
         UvRect uv;
         float rotation;
         float age;
+        // 돌진 잔상은 연보라, 회피 잔상은 흰색. 색·수명·처음 투명도·크기를 잔상마다 따로 갖는다.
+        SpriteTint color;
+        float life;
+        float opacity;
+        float scale;
     };
+    void BurstPetals(float feetX, float feetY);  // 몸 가운데에서 꽃잎이 사방으로 한 번 터진다
 
     struct Petal
     {

@@ -56,42 +56,32 @@ CharacterBase::MoveResult CharacterBase::MoveBy(float moveX, float moveY)
         if (!result.blockedX && stepX != 0.0f)
         {
             feetX += stepX;
-            if (OverlapsLevel())
+            const Level::Overlap hit = FindLevelOverlap();
+            if (hit.hit)
             {
-                // 부딪힌 칸의 옆면에 몸통 옆면을 딱 붙인다.
-                const float tile = Level::TileSize;
-                if (stepX > 0.0f)
-                {
-                    feetX = std::floor((feetX + bodyHalfWidth) / tile) * tile - bodyHalfWidth;
-                }
-                else
-                {
-                    feetX = (std::floor((feetX - bodyHalfWidth) / tile) + 1.0f) * tile + bodyHalfWidth;
-                }
+                // 부딪힌 곳의 옆면에 몸통 옆면을 딱 붙인다.
+                feetX = stepX > 0.0f ? hit.minLeft - bodyHalfWidth : hit.maxRight + bodyHalfWidth;
                 result.blockedX = true;
             }
         }
         if (!result.blockedY && stepY != 0.0f)
         {
             feetY += stepY;
-            if (OverlapsLevel())
+            const Level::Overlap hit = FindLevelOverlap();
+            if (hit.hit)
             {
-                const float tile = Level::TileSize;
-                if (stepY > 0.0f)
-                {
-                    // 떨어지다 바닥에 닿음: 발바닥을 그 칸의 윗변에 둔다.
-                    feetY = std::floor(feetY / tile) * tile;
-                }
-                else
-                {
-                    // 올라가다 천장에 닿음: 머리를 그 칸의 아랫변에 둔다.
-                    feetY = (std::floor((feetY - bodyHeight) / tile) + 1.0f) * tile + bodyHeight;
-                }
+                // 떨어지다 바닥에 닿으면 발바닥을 그 윗면에, 올라가다 천장에 닿으면 머리를 그 아랫면에 둔다.
+                feetY = stepY > 0.0f ? hit.minTop : hit.maxBottom + bodyHeight;
                 result.blockedY = true;
             }
         }
     }
     return result;
+}
+
+Level::Overlap CharacterBase::FindLevelOverlap() const
+{
+    return level->FindOverlap(feetX - bodyHalfWidth, feetY - bodyHeight, feetX + bodyHalfWidth, feetY);
 }
 
 bool CharacterBase::OverlapsLevel() const

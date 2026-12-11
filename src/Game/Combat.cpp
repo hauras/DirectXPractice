@@ -25,13 +25,18 @@ namespace
     // 적 할퀴기에 맞았을 때. 주인공 체력·맞는 모습은 아직 없어서 지금은 멈춤·흔들림만 건다.
     constexpr float PlayerHurtHitStop = 0.08f;
     constexpr float PlayerHurtShake = 0.2f;
+
+    // 완벽 회피: 스태미나를 크게 채운다. 피한 순간을 강조하려고 아주 짧게 멈춘다 (슬로모션은 Game이 건다).
+    constexpr float StaminaPerPerfectDodge = 25.0f;
+    constexpr float PerfectDodgeHitStop = 0.04f;
 }
 
 namespace Combat
 {
     void PushEnemiesOutOfPlayer(const Player& player, EnemyList& enemies)
     {
-        if (player.IsDashing())
+        // 회피 중에도 밀지 않는다: 적을 뚫고 뒤로 빠져나갈 수 있어야 한다.
+        if (player.IsDashing() || player.IsDodging())
         {
             return;
         }
@@ -80,7 +85,7 @@ namespace Combat
         return feedback;
     }
 
-    HitFeedback ResolveEnemyAttacks(const Player& player, EnemyList& enemies)
+    HitFeedback ResolveEnemyAttacks(Player& player, EnemyList& enemies, StaminaBar& stamina)
     {
         HitFeedback feedback;
         const float left = player.GetFeetX() - player.GetBodyHalfWidth();
@@ -96,13 +101,30 @@ namespace Combat
             {
                 continue;
             }
-            // 돌진 중에는 안 맞는다 (나중에 회피·완벽 회피가 이 자리를 대신한다).
+            // 돌진 중에는 안 맞는다.
             if (player.IsDashing())
             {
                 continue;
             }
             const bool hit = box.left <= right && box.right >= left && box.top <= bottom && box.bottom >= top;
-            if (hit)
+            if (!hit)
+            {
+                continue;
+            }
+            // 회피 중에는 안 맞는다. 시작 직후에 닿았으면 완벽 회피 (한 번 회피에 한 번만).
+            if (player.IsDodging())
+            {
+                if (player.IsInPerfectDodgeWindow())
+                {
+                    player.OnPerfectDodge();
+                    enemy->AddMark();
+                    stamina.Add(StaminaPerPerfectDodge);
+                    feedback.perfectDodge = true;
+                    feedback.hitStop = std::max(feedback.hitStop, PerfectDodgeHitStop);
+                }
+                continue;
+            }
+            // 여기까지 오면 맞았다.
             {
                 feedback.hitStop = std::max(feedback.hitStop, PlayerHurtHitStop);
                 feedback.shake = std::max(feedback.shake, PlayerHurtShake);

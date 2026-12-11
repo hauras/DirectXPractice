@@ -23,7 +23,7 @@ public:
     bool Initialize(ID3D11Device* device, Audio& audio);
 
     // 입력으로 이동한다. 왼쪽 클릭은 칼 베기(3연타), 오른쪽 클릭은 kunai 던지기,
-    // R 키는 kunai 쪽으로 돌진이다.
+    // R 키는 kunai 쪽으로 돌진, Shift는 회피다.
     void Update(const Input& input, float deltaTime, Kunai& kunai);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
@@ -35,6 +35,12 @@ public:
     }
 
     bool IsDashing() const { return state == State::Dash; }
+    // Shift 회피 중인지. 회피하는 동안은 적 공격에 안 맞고, 적과 몸이 부딪히지 않고 지나간다.
+    bool IsDodging() const { return state == State::Dodge; }
+    // 회피를 시작한 직후(완벽 회피 시간)이고 이번 회피에서 아직 완벽 회피를 안 했는지.
+    bool IsInPerfectDodgeWindow() const;
+    // 완벽 회피가 됐다 (Combat이 부른다). 큰 흰 잔상과 꽃잎, 회피 쿨타임 바로 초기화.
+    void OnPerfectDodge();
 
     // 칼이 맞는 칸이 된 순간의 칼 상자 (세계 좌표). hit = 몇 타인지 (0, 1, 2)
     struct AttackBox
@@ -79,6 +85,7 @@ private:
         DoubleJump, // 2단 점프
         Land,       // 착지 순간
         Attack,     // 칼 베기 3연타 중
+        Dodge,      // Shift 회피 (짧게 미끄러지기, 무적)
     };
 
     void ChangeState(State newState);
@@ -92,6 +99,8 @@ private:
     void UpdateDash(float deltaTime, Kunai& kunai);  // Dash 상태일 때 매 프레임
     bool TryStartDash(const Input& input, Kunai& kunai); // R 키를 눌렀고 쿠나이가 있으면 멈추고 돌진
     int GetDashFrame() const;                        // 돌진 시간에 맞는 시트 칸 (0~3)
+    bool TryStartDodge(const Input& input);          // Shift를 눌렀고 쓸 수 있으면 회피 시작
+    void UpdateDodge(float deltaTime);               // Dodge 상태일 때 매 프레임
     int GetJumpFrame() const;                        // 점프 상태와 속도에 맞는 시트 칸 (0~5)
     // 이동·충돌·중력(MoveBy, IsOnGround, ApplyGravity)은 CharacterBase에 있다.
 
@@ -167,4 +176,12 @@ private:
     float dashAngle = 0.0f;      // 날아가는 칸(2·3번)을 기울일 각도 (라디안)
     float dashTime = 0.0f;       // 돌진 시작(또는 도착) 뒤 지난 시간
     bool dashArrived = false;    // 목표에 닿아 4번 칸(도착)을 보여 주는 중인지
+
+    // 회피 (PLAN.md "전투 설계" 회피·완벽 회피)
+    float dodgeStartX = 0.0f;       // 회피를 시작한 발 x
+    float dodgeDirection = 1.0f;    // 미끄러지는 쪽 (+1 오른쪽, -1 왼쪽)
+    float dodgeCooldown = 0.0f;     // 남은 쿨타임. 0이 돼야 다시 회피할 수 있다
+    float dodgeGhostTimer = 0.0f;   // 다음 흰 잔상까지 남은 시간
+    bool canAirDodge = true;        // 공중에서는 한 번만 (땅에 닿으면 다시 생긴다)
+    bool perfectDodgeUsed = false;  // 이번 회피에서 완벽 회피가 이미 됐는지
 };
