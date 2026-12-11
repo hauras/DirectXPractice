@@ -18,8 +18,11 @@ namespace
 {
     constexpr wchar_t WindowClassName[] = L"DirectXPracticeWindow";
     constexpr wchar_t WindowTitle[] = L"DirectXPractice";
+    // 게임 화면 크기 (고정). 창이 커지면 이 화면을 통째로 키워 보여 준다 (Renderer::SetGameSize).
+    // 카메라·UI·캐릭터 크기는 모두 이 크기를 기준으로 정한다. 처음 창도 이 크기로 연다.
     constexpr int ClientWidth = 1280;
     constexpr int ClientHeight = 720;
+    constexpr int FullscreenKey = VK_F11;  // 전체화면 ↔ 창 (Alt+Enter도 됨)
 
     // 이 스레드에서 COM을 켜고(WIC에 필요), 범위를 벗어날 때 자동으로 끈다.
     struct ComScope
@@ -49,6 +52,48 @@ namespace
         Input* input = nullptr;
     };
 
+    // 마우스 창 좌표를 게임 화면 좌표로 바꿔서 넘긴다 (창이 커지거나 검은 띠가 있어도 조준이 맞게).
+    void MoveMouse(const WindowContext& context, LPARAM lParam)
+    {
+        float gameX = 0.0f;
+        float gameY = 0.0f;
+        context.renderer->WindowToGame(static_cast<float>(GET_X_LPARAM(lParam)),
+                                       static_cast<float>(GET_Y_LPARAM(lParam)), gameX, gameY);
+        context.input->OnMouseMove(gameX, gameY);
+    }
+
+    // 전체화면: 테두리 없는 창을 모니터 크기로 띄운다 (진짜 전체화면 모드보다 창 전환이 빠르고 안전하다).
+    // 돌아올 때를 위해 원래 창 모양·위치를 기억해 둔다.
+    bool isFullscreen = false;
+    WINDOWPLACEMENT savedPlacement{sizeof(WINDOWPLACEMENT)};
+
+    void ToggleFullscreen(HWND hwnd)
+    {
+        const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if (!isFullscreen)
+        {
+            MONITORINFO monitor{sizeof(MONITORINFO)};
+            if (!GetWindowPlacement(hwnd, &savedPlacement) ||
+                !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+            {
+                return;
+            }
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+            const RECT& area = monitor.rcMonitor;
+            SetWindowPos(hwnd, HWND_TOP, area.left, area.top, area.right - area.left, area.bottom - area.top,
+                         SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            isFullscreen = true;
+        }
+        else
+        {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+            SetWindowPlacement(hwnd, &savedPlacement);
+            SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                         SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            isFullscreen = false;
+        }
+    }
+
     LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
         // Win32는 창에 붙인 포인터를 정수(LONG_PTR)로 돌려주므로 이 변환은 피할 수 없다.
@@ -65,11 +110,25 @@ namespace
             return 0;
 
         case WM_KEYDOWN:
+            if (wParam == FullscreenKey && (lParam & (1 << 30)) == 0)  // 꾹 누를 때 반복은 무시
+            {
+                ToggleFullscreen(hwnd);
+                return 0;
+            }
             if (context)
             {
                 context->input->OnKeyDown(wParam);
             }
             return 0;
+
+        case WM_SYSKEYDOWN:
+            // Alt+Enter: 전체화면 ↔ 창
+            if (wParam == VK_RETURN && (lParam & (1 << 29)) != 0 && (lParam & (1 << 30)) == 0)
+            {
+                ToggleFullscreen(hwnd);
+                return 0;
+            }
+            return DefWindowProcW(hwnd, message, wParam, lParam);
 
         case WM_KEYUP:
             if (context)
@@ -87,20 +146,20 @@ namespace
         case WM_MOUSEMOVE:
             if (context)
             {
-                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+                MoveMouse(*context, lParam);
             }
             return 0;
         case WM_LBUTTONDOWN:
             if (context)
             {
-                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+                MoveMouse(*context, lParam);
                 context->input->OnLeftButtonDown();
             }
             return 0;
         case WM_RBUTTONDOWN:
             if (context)
             {
-                context->input->OnMouseMove(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+                MoveMouse(*context, lParam);
                 context->input->OnRightButtonDown();
             }
             return 0;
@@ -177,6 +236,7 @@ int main()
         DestroyWindow(hwnd);
         return 1;
     }
+    renderer.SetGameSize(static_cast<float>(ClientWidth), static_cast<float>(ClientHeight));
 
     SpriteRenderer spriteRenderer;
     if (!spriteRenderer.Initialize(renderer.GetDevice()))
@@ -236,8 +296,9 @@ int main()
         // 창을 끌거나 디버거로 멈췄다 돌아와도 순간이동하지 않게 최대 0.1초로 자른다.
         deltaTime = std::min(deltaTime, 0.1f);
 
-        const float screenWidth = static_cast<float>(renderer.GetBackBufferWidth());
-        const float screenHeight = static_cast<float>(renderer.GetBackBufferHeight());
+        // 게임은 창 크기와 상관없이 늘 고정 크기 화면에 그린다 (키우는 건 Renderer의 뷰포트가 한다).
+        constexpr float screenWidth = static_cast<float>(ClientWidth);
+        constexpr float screenHeight = static_cast<float>(ClientHeight);
 
         game.Update(input, deltaTime, screenWidth, screenHeight);
         // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.

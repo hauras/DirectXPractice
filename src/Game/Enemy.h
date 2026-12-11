@@ -9,39 +9,83 @@
 
 class SpriteRenderer;
 
+// 적 한 종류의 그림 묶음. 모두 192칸 4칸짜리, 발 기준점은 (96, 176)으로 맞춰 두었다.
+struct EnemySprites
+{
+    Texture walk;
+    Texture attack;    // 공격 4칸: 0·1 예고, 2 공격, 3 회복
+    Texture hurt;      // 맞고 멈칫하는 4칸. 없는 적은 hurtFrames = 0 (걷기 그림으로 멈춘다)
+    Texture dissolve;  // 쓰러질 때 먹물로 흩어지는 4칸
+    Texture block;     // 방패로 막는 4칸 (방패 무사만)
+    int hurtFrames = 0;
+    bool facesLeft = false;  // 그림이 처음부터 왼쪽을 보고 그려졌으면 true (그릴 때 뒤집기를 거꾸로 한다)
+};
+
 // 같은 종류의 적이 함께 쓰는 그림과 소리. 한 번만 불러 두고 모든 적이 가리킨다.
 // (적마다 따로 불러오면 적 수만큼 같은 그림·소리가 메모리에 쌓인다.)
 struct EnemyResources
 {
     bool Load(ID3D11Device* device, Audio& audio);  // 실패하면 false. audio는 가리키기만 한다
 
-    Texture walkTexture;
-    Texture attackTexture;    // 할퀴기 4칸: 0·1 예고(팔을 뒤로), 2 휘두름, 3 회복
+    EnemySprites grunt;     // 졸개 (먹물 그림자 요괴)
+    EnemySprites guardian;  // 방패 무사
     Texture ringTexture;      // 예고 원 (fx_ring.png, 흰 고리. 빨갛게 칠해 쓴다)
-    Texture dissolveTexture;  // 쓰러질 때 먹물로 흩어지는 4칸 (192칸, 걷기와 같은 기준점)
     Texture markTexture;
     Audio* audio = nullptr;
     Audio::SoundId hitSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
+    Audio::SoundId blockSound = Audio::InvalidSound;       // 방패에 막힘 (쨍)
+    Audio::SoundId guardBreakSound = Audio::InvalidSound;  // 방패가 깨짐 (묵직하게)
+};
+
+// 적 종류마다 다른 수치. 거리·크기는 그림 기준이고 쓸 때 Scale × sizeScale을 곱한다.
+struct EnemyStats
+{
+    float sizeScale = 1.0f;         // 주인공 배율(Scale)에 더 곱하는 크기. 1.3이면 30% 크게 그리고, 몸·공격 상자도 같이 커진다
+    int maxHealth = 30;
+    float walkSpeed = 60.0f;        // 순찰 속도 (픽셀/초)
+    float bodyHalfWidth = 18.0f;    // 충돌 몸통 (그림 기준)
+    float bodyHeight = 88.0f;
+    float markForward = 10.0f;      // 표식 자리 (발 기준. 앞으로, 위로)
+    float markHeight = 140.0f;
+    // 공격: 주인공 발이 앞쪽 attackRangeX 안에 들어오면 예고 → 공격 → 회복
+    float attackRangeX = 110.0f;
+    float windupTime = 0.5f;
+    float strikeTime = 0.15f;
+    float recoverTime = 0.45f;
+    float attackCooldown = 1.0f;
+    float attackReach = 105.0f;     // 공격 상자 (발 기준. 앞으로, 뒤로, 위로)
+    float attackBack = 5.0f;
+    float attackHeight = 90.0f;
+    // 쫓아오기: 0이면 순찰만 한다. 주인공이 이 거리 안이면 그쪽으로 걸어온다
+    float chaseRange = 0.0f;
+    // 주인공이 등 뒤에 있을 때 돌아보기까지 걸리는 시간. 0이면 바로 돌아본다
+    float turnDelay = 0.0f;
 };
 
 // 먹물 그림자 요괴(졸개). 발판 위를 좌우로 순찰한다.
 // 벽에 막히거나 발 앞이 낭떠러지면 뒤돈다.
+// 다른 적(방패 무사 등)은 이 클래스를 물려받아 수치·그림을 바꾸고, 필요한 순간만 덮어쓴다.
 class Enemy : public CharacterBase
 {
 public:
-    // 요괴는 처음에 왼쪽(주인공 쪽)을 본다. 몸통은 주인공보다 조금 작다.
-    // resources는 적보다 오래 살아 있어야 한다 (Game이 적 목록보다 먼저 만든다).
+    // 졸개. resources는 적보다 오래 살아 있어야 한다 (Game이 적 목록보다 먼저 만든다).
     explicit Enemy(const EnemyResources& resources)
-        : resources(resources)
+        : Enemy(resources, resources.grunt, EnemyStats{})
     {
-        facingLeft = true;
-        bodyHalfWidth = 18.0f;
-        bodyHeight = 88.0f;
     }
+    // 자식이 ShieldGuardian*을 Enemy* 목록(unique_ptr<Enemy>)에 넣어 지우므로 virtual이어야 한다.
+    virtual ~Enemy() = default;
 
     // targetX/Y = 주인공 발. 가까이 앞에 있으면 공격을 시작한다.
-    void Update(float deltaTime, float targetX, float targetY);
-    void Draw(SpriteRenderer& spriteRenderer) const;
+    virtual void Update(float deltaTime, float targetX, float targetY);
+    virtual void Draw(SpriteRenderer& spriteRenderer) const;
+
+    // 방패: attackerX 쪽에서 온 공격을 막는지. 졸개는 막지 못한다.
+    virtual bool BlocksAttackFrom(float /*attackerX*/) const { return false; }
+    // 막았다. hit = 칼 몇 타인지 (0, 1, 2. 쿠나이는 0). 방패가 깨졌으면 true
+    virtual bool BlockHit(int /*hit*/, float /*attackerX*/) { return false; }
+    // 무거운 적은 주인공과 부딪혀도 밀리지 않는다 (주인공이 비켜난다).
+    virtual bool IsHeavy() const { return false; }
 
     void AddMark();  // 매화 표식 하나 쌓기 (최대 3). 쿠나이가 박힐 때 부른다
     int GetMarkCount() const {return markCount;}
@@ -73,16 +117,40 @@ public:
     // 터지는 빛(PlumBurst)·멈칫·흔들림은 Combat이 이 수를 보고 건다.
     int TakeHit(int hit, float attackerX);
 
-    static constexpr int MaxHealth = 30;
     bool IsDead() const { return health <=0; }
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
     // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 터뜨리지 않는다 (표식은 평타로만 터진다).
     void TakeDamage(int damage, float attackerX);
+
+protected:
+    Enemy(const EnemyResources& resources, const EnemySprites& sprites, const EnemyStats& stats);
+
+    // 자식이 읽는 상태
+    enum class State
+    {
+        Patrol,
+        Windup,
+        Strike,
+        Recover,
+    };
+    State GetState() const { return state; }
+    // 이 적을 그리는 배율 = 주인공 배율 × 종류별 크기. 그림 기준 거리에 곱한다.
+    float GetScale() const { return Scale * stats.sizeScale; }
+    bool IsStaggered() const { return staggerTime > 0.0f; }
+    // 맞은 것처럼 멈칫하고 밀려난다 (공격도 끊긴다). 방패가 깨질 때 자식이 더 길게 건다.
+    void Stagger(float time, float knockback, float attackerX);
+    // 자식이 특별한 그림(방패 무사의 막기 등)을 그리고 싶으면 true를 돌려주고 그림·칸을 채운다.
+    virtual bool GetOverrideFrame(const Texture*& /*texture*/, UvRect& /*uv*/) const { return false; }
+    void PlaySound(Audio::SoundId sound, float volume) const;
+
+    const EnemyResources& resources;
+    const EnemySprites& sprites;
+    const EnemyStats stats;
+
 private:
     void UpdateMarks(float deltaTime);  // 표식 남은 시간 줄이기, 맥박 시계 돌리기
 
-    const EnemyResources& resources;
     SpriteAnimation walkAnimation{4, 0.15f};  // 주인공 달리기(0.08)보다 느릿하게
 
     int markCount = 0; // 표식 수
@@ -94,18 +162,15 @@ private:
     float flashTime = 0.0f;         // 흰색 번쩍임이 남은 시간
     float staggerTime = 0.0f;       // 멈칫(걷지 못함)이 남은 시간
     float knockbackSpeed = 0.0f;    // 밀려나는 속도 (픽셀/초, +면 오른쪽). 점점 줄어 0이 된다
-    int health = MaxHealth;
+    float staggerLength = 0.0f;     // 이번 멈칫의 전체 길이 (맞는 그림 칸을 고를 때 쓴다)
+    int health = 0;                 // 생성자에서 stats.maxHealth로 채운다
     SpriteAnimation dissolveAnimation{4, 0.1f, false};
 
     // 공격: 순찰 → 예고(빨간 원이 줄어든다) → 할퀴기 → 회복 → 순찰
-    enum class State
-    {
-        Patrol,
-        Windup,
-        Strike,
-        Recover,
-    };
     void UpdatePatrol(float deltaTime, float targetX, float targetY);
+    // 쫓아오기 (stats.chaseRange > 0인 적). 주인공 쪽으로 걷는다. 등 뒤면 turnDelay 뒤에 돌아본다
+    void UpdateChase(float deltaTime, float targetX);
+    float turnTime = 0.0f;  // 주인공이 등 뒤에 있은 시간
     void UpdateAttack(float deltaTime);
     void DrawWarningRing(SpriteRenderer& spriteRenderer) const;
 

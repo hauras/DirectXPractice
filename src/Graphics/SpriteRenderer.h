@@ -45,6 +45,11 @@ public:
     // 빛·불꽃 이펙트용. 다 그렸으면 false로 돌려 놓는다. Begin은 항상 false(보통 그리기)로 시작한다.
     void SetAdditive(bool additive);
 
+    // true면 이후 Draw가 이웃 텍셀을 섞어서(선형 필터) 그린다. 그림을 정수 배가 아닌 크기(예: 0.65배)로
+    // 줄일 때 쓴다: 점 필터로 줄이면 몇 줄마다 한 줄씩 빠져서 들쭉날쭉해진다.
+    // 다 그렸으면 false로 돌려 놓는다. Begin은 항상 false(점 필터)로 시작한다.
+    void SetSmooth(bool smooth);
+
     // 모든 Draw 위치에 더할 값. 화면 흔들림에 쓴다.
     void SetCameraOffset(float x, float y)
     {
@@ -67,6 +72,7 @@ private:
     ComPtr<ID3D11InputLayout> inputLayout;
     ComPtr<ID3D11PixelShader> pixelShader;
     ComPtr<ID3D11SamplerState> pointSampler;
+    ComPtr<ID3D11SamplerState> linearSampler;  // SetSmooth(true)일 때
     ComPtr<ID3D11BlendState> alphaBlend;
     ComPtr<ID3D11BlendState> additiveBlend;
 

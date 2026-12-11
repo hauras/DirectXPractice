@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "Game/Level.h"  // Level::Overlap
 
@@ -19,6 +19,15 @@ public:
     static constexpr float FrameSize = 192.0f;
     static constexpr float PivotX = 96.0f;   // 칸 안에서 발 중심의 x
     static constexpr float PivotY = 176.0f;  // 칸 안에서 발바닥의 y
+
+    // 화면에 그릴 때 크기 배율. 그림은 192칸 그대로 두고 그릴 때만 줄인다 (주인공·적 모두).
+    // 1이면 주인공이 문(84px)보다 커서 줄였다. 0.75도 방 B 오른쪽 발판 사이(106px)에 머리가 닿아 0.65로 (2026-12-11). 그림에 맞춘 거리
+    // (손 위치, 칼 상자, 표식 높이 등)는 각 파일에서 이 값을 곱해 쓴다.
+    // 0.65처럼 정수 배가 아니면 선형 필터(SpriteRenderer::SetSmooth)로 그린다.
+    static constexpr float Scale = 0.65f;
+    static constexpr float DrawSize = FrameSize * Scale;   // 화면에 그리는 칸 크기
+    static constexpr float DrawPivotX = PivotX * Scale;    // 그린 칸 안에서 발 중심의 x
+    static constexpr float DrawPivotY = PivotY * Scale;
 
     CharacterBase() = default;
 
@@ -63,6 +72,7 @@ protected:
     MoveResult MoveBy(float moveX, float moveY);
     bool OverlapsLevel() const;          // 지금 몸통 상자가 막힌 곳과 겹치는지
     Level::Overlap FindLevelOverlap() const;  // 겹친 곳들의 가장자리까지 (level이 있을 때만 부른다)
+    bool TryStepUp(float obstacleTop);       // 낮은 턱이면 그 위로 올라서고 true
     bool IsOnGround() const;             // 발이 바닥에 닿아 있고 위로 뛰는 중이 아님
     void ApplyGravity(float deltaTime);  // 공중에 있으면 떨어뜨린다. 바닥·천장에 닿으면 세로 속도를 0으로
 
@@ -75,6 +85,6 @@ protected:
 
     // 충돌 상자 (발 기준). 그림(192칸)이 아니라 몸통만 감싸는 작은 상자다.
     // 캐릭터마다 몸 크기가 달라서 상수가 아니라 멤버로 두고, 자식이 생성자에서 정한다.
-    float bodyHalfWidth = 16.0f;  // 발 중심에서 몸통 옆면까지
-    float bodyHeight = 96.0f;     // 발바닥에서 머리 위까지
+    float bodyHalfWidth = 16.0f * Scale;  // 발 중심에서 몸통 옆면까지 (그림 기준 16)
+    float bodyHeight = 96.0f * Scale;     // 발바닥에서 머리 위까지 (그림 기준 96)
 };

@@ -1,5 +1,6 @@
 #pragma once
 #include <random>
+#include <string>
 #include "Game/Enemy.h"
 #include "Game/Kunai.h"
 #include "Game/KunaiSelector.h"
@@ -33,6 +34,10 @@ public:
 
 private:
     void UpdateWorld(const Input& input, float deltaTime);  // 히트스톱이 아닐 때만 흐르는 부분
+    // 방을 불러와 적을 새로 세우고 주인공을 둔다. doorName이 비어 있으면 맵의 시작 위치(P)에.
+    bool LoadRoom(const std::string& mapFile, const std::string& doorName);
+    void TryEnterDoor(const Input& input);  // 문 안에서 W/↑를 누르면 어두워지기 시작
+    void UpdateFade(float deltaTime);       // 어두워짐 → 방 바꾸기 → 밝아짐
     void RemoveGoneEnemies();
     void UpdateCamera(float deltaTime);
     void UpdateShake(float deltaTime);
@@ -50,6 +55,21 @@ private:
     PlumBurst plumBurst;  // 주인공보다 나중에 그려야 가려지지 않는다
     StaminaBar stamina;
     KunaiSelector kunaiSelector;  // 왼쪽 아래 쿠나이 고르기 표시
+
+    ID3D11Device* device = nullptr;  // 방을 바꿀 때 새 맵·배경 그림을 불러오려고 들고 있는다
+
+    // 방 바꾸기 화면 어두워짐
+    enum class Fade
+    {
+        None,
+        Out,  // 검게 덮이는 중 (게임은 멈춤). 다 덮이면 방을 바꾼다
+        In,   // 새 방에서 밝아지는 중 (게임은 흐름)
+    };
+    Fade fade = Fade::None;
+    float fadeTime = 0.0f;  // 지금 단계가 된 뒤 지난 시간
+    std::string pendingMap;   // 다 어두워지면 갈 방
+    std::string pendingDoor;
+    Texture fadeTexture;      // 흰 1칸 그림을 검게 칠해서 화면 전체를 덮는다
 
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;

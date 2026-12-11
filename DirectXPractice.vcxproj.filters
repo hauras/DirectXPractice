@@ -42,6 +42,9 @@
     <ClCompile Include="src\Game\Enemy.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\ShieldGuardian.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Game.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
@@ -102,6 +105,9 @@
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Enemy.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\ShieldGuardian.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Game.h">
@@ -208,6 +214,12 @@
     <CopyFileToFolders Include="assets\sounds\enemy_hit_3.wav">
       <Filter>assets</Filter>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\shield_block.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\hit_heavy.wav">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sounds\slash_1.wav">
       <Filter>assets</Filter>
     </CopyFileToFolders>
@@ -250,6 +262,18 @@
     <CopyFileToFolders Include="assets\levels\stage1_room_a.txt">
       <Filter>assets</Filter>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_room_b.txt">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_courtyard.txt">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\room-b-long.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\room-b-sunken-courtyard.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\backgrounds\stage1\room-a.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
@@ -272,6 +296,21 @@
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\ink_claw.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_walk.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_slash.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_hurt.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_dissolve.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_block.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
   </ItemGroup>

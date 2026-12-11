@@ -50,6 +50,11 @@ public:
         return true;
     }
     KunaiKind GetSelectedKunai() const { return selectedKunai; }
+
+    // 문: 땅에 서 있거나 걷는 중에만 들어갈 수 있다 (돌진·공격·회피 중엔 안 됨).
+    bool CanUseDoor() const { return IsOnGround() && (state == State::Idle || state == State::Run); }
+    // 다른 방에 도착: 이 발 위치에 가만히 선 상태로 시작한다.
+    void EnterRoom(float x, float y);
     // 쿠나이마다 쓰는 스태미나는 Kunai.cpp의 GetKunaiInfo 표에 있다.
 
     void Draw(SpriteRenderer& spriteRenderer) const;
@@ -68,6 +73,10 @@ public:
     bool IsInPerfectDodgeWindow() const;
     // 완벽 회피가 됐다 (Combat이 부른다). 큰 흰 잔상과 꽃잎, 회피 쿨타임 바로 초기화.
     void OnPerfectDodge();
+    // 칼이 방패에 막혔다 (Combat이 부른다). fromX(막은 적의 발 x) 반대쪽으로 튕겨 밀려난다.
+    void OnAttackBlocked(float fromX);
+    // 무거운 적의 몸 [left, right]과 겹쳤을 때 가까운 쪽 밖으로 비켜난다 (Combat이 부른다). 벽이 있으면 그 앞까지만.
+    void StepOutOf(float left, float right);
 
     // 칼이 맞는 칸이 된 순간의 칼 상자 (세계 좌표). hit = 몇 타인지 (0, 1, 2)
     struct AttackBox
@@ -212,6 +221,7 @@ private:
     float dodgeStartX = 0.0f;       // 회피를 시작한 발 x
     float dodgeDirection = 1.0f;    // 미끄러지는 쪽 (+1 오른쪽, -1 왼쪽)
     float dodgeCooldown = 0.0f;     // 남은 쿨타임. 0이 돼야 다시 회피할 수 있다
+    float recoilSpeed = 0.0f;       // 방패에 막혀 튕겨 나가는 속도 (픽셀/초, +면 오른쪽). 점점 줄어 0이 된다
     float dodgeGhostTimer = 0.0f;   // 다음 흰 잔상까지 남은 시간
     bool canAirDodge = true;        // 공중에서는 한 번만 (땅에 닿으면 다시 생긴다)
     bool perfectDodgeUsed = false;  // 이번 회피에서 완벽 회피가 이미 됐는지

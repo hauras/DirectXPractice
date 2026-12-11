@@ -9,13 +9,13 @@
 namespace
 {
     // 잔상은 캐릭터 그림을 그대로 쓰므로 캐릭터 스프라이트 규격을 따른다.
-    constexpr float FrameSize = CharacterBase::FrameSize;
-    constexpr float PivotX = CharacterBase::PivotX;
-    constexpr float PivotY = CharacterBase::PivotY;
-    constexpr float BodyCenterY = 56.0f;   // 발에서 몸 가운데까지 (빛줄기·꽃잎 높이)
+    constexpr float FrameSize = CharacterBase::DrawSize;  // 캐릭터와 같은 배율
+    constexpr float PivotX = CharacterBase::DrawPivotX;
+    constexpr float PivotY = CharacterBase::DrawPivotY;
+    constexpr float BodyCenterY = 56.0f * CharacterBase::Scale;  // 발에서 몸 가운데까지 (빛줄기·꽃잎 높이)
 
     // 잔상: 연보라 단색 실루엣이 지나간 길에 일정한 간격으로 남았다가 흐려진다.
-    constexpr float GhostSpacing = 90.0f;  // 잔상 사이 거리 (픽셀)
+    constexpr float GhostSpacing = 90.0f * CharacterBase::Scale;  // 잔상 사이 거리 (픽셀)
     constexpr float GhostLife = 0.45f;     // 사라질 때까지 걸리는 시간
     constexpr float GhostOpacity = 0.55f;  // 처음 투명도
     constexpr SpriteTint GhostColor{0.45f, 0.32f, 0.78f, 1.0f, 1.0f};
@@ -220,6 +220,7 @@ void DashEffects::DrawBehind(SpriteRenderer& spriteRenderer, const Texture& dash
         }
     }
 
+    spriteRenderer.SetSmooth(true);  // 캐릭터처럼 정수 배가 아닌 크기로 줄여 그리므로
     for (const Ghost& ghost : ghosts)
     {
         SpriteTint tint = ghost.color;
@@ -231,6 +232,7 @@ void DashEffects::DrawBehind(SpriteRenderer& spriteRenderer, const Texture& dash
                             std::round(ghost.feetY - PivotY * ghost.scale),
                             size, size, ghost.flipX, ghost.uv, ghost.rotation, tint);
     }
+    spriteRenderer.SetSmooth(false);
 }
 
 void DashEffects::DrawFront(SpriteRenderer& spriteRenderer) const

@@ -101,6 +101,8 @@ protected:
         enemy.AddMark();
         return true;
     }
+    // 방패(방패 무사)를 무시하는지. 보통 쿠나이는 앞에서 던지면 방패에 튕겨 사라진다.
+    virtual bool PassesShield() const { return false; }
     virtual void UpdateStuck(float /*deltaTime*/) {}            // 벽이나 적에 박혀 있는 동안 매 프레임
     virtual const Texture& GetSprite() const { return resources.normal; }  // 쿠나이 그림
 

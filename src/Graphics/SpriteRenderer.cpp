@@ -208,6 +208,15 @@ bool SpriteRenderer::CreateStates(ID3D11Device* device)
         return false;
     }
 
+    // 정수 배가 아닌 크기로 줄여 그리는 캐릭터용 (SetSmooth)
+    samplerDesc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    result = device->CreateSamplerState(&samplerDesc, linearSampler.ReleaseAndGetAddressOf());
+    if (FAILED(result))
+    {
+        LogFailure("CreateSamplerState (linear)", result);
+        return false;
+    }
+
     // Standard alpha blending: final = src * srcAlpha + dest * (1 - srcAlpha).
     D3D11_BLEND_DESC blendDesc{};
     D3D11_RENDER_TARGET_BLEND_DESC& target = blendDesc.RenderTarget[0];
@@ -244,6 +253,14 @@ void SpriteRenderer::SetAdditive(bool additive)
     if (context)
     {
         context->OMSetBlendState(additive ? additiveBlend.Get() : alphaBlend.Get(), nullptr, 0xFFFFFFFF);
+    }
+}
+
+void SpriteRenderer::SetSmooth(bool smooth)
+{
+    if (context)
+    {
+        context->PSSetSamplers(0, 1, smooth ? linearSampler.GetAddressOf() : pointSampler.GetAddressOf());
     }
 }
 
@@ -306,6 +323,7 @@ void SpriteRenderer::Shutdown()
     alphaBlend.Reset();
     additiveBlend.Reset();
     pointSampler.Reset();
+    linearSampler.Reset();
     pixelShader.Reset();
     inputLayout.Reset();
     vertexShader.Reset();

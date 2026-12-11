@@ -19,8 +19,9 @@ namespace Combat
     };
 
     // 몸끼리 서로 뚫고 지나가지 않게, 주인공과 겹친 적을 옆으로 밀어낸다.
+    // 무거운 적(방패 무사)은 밀리지 않고, 거꾸로 주인공이 옆으로 비켜난다.
     // 돌진 중에는 하지 않는다 (적 너머로 날아가는 돌진이 적을 끌고 가 버린다).
-    void PushEnemiesOutOfPlayer(const Player& player, EnemyList& enemies);
+    void PushEnemiesOutOfPlayer(Player& player, EnemyList& enemies);
 
     // 칼이 맞는 칸이 됐으면, 칼 상자와 겹치는 모든 적을 벤다 (한 번 휘두를 때 적마다 한 번).
     // 맞은 적의 표식이 터지면 빛 이펙트를 띄우고, 스태미나를 채운다.

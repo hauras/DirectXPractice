@@ -64,11 +64,12 @@ public:
         return IsValid(key) && pressed[key];
     }
 
-    // 마우스가 움직이거나 클릭될 때 창 메시지에서 부른다. x, y는 창 안의 픽셀 좌표다.
-    void OnMouseMove(int x, int y)
+    // 마우스가 움직이거나 클릭될 때 창 메시지에서 부른다.
+    // x, y는 게임 화면 좌표다 (1280×720 기준. main이 창 좌표에서 바꿔서 넘긴다).
+    void OnMouseMove(float x, float y)
     {
-        mouseX = static_cast<float>(x);
-        mouseY = static_cast<float>(y);
+        mouseX = x;
+        mouseY = y;
     }
 
     void OnLeftButtonDown()
