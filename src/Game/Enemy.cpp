@@ -7,7 +7,7 @@
 
 namespace
 {
-    constexpr float WalkSpeed = 60.0f;  // 순찰 속도 (픽셀/초). 주인공(400)보다 훨씬 느리다
+    // 순찰 속도·표식 자리·공격 시간·공격 상자는 적 종류마다 달라서 EnemyStats(Enemy.h)로 옮겼다.
 
     // 매화 표식 (plum_mark.png = 시안 kunai-plum-mark.png, 32×32 칸 3개: 점 1·2·3개)
     constexpr int MaxMarks = 3;           // 쿠나이를 박을 때마다 1개씩, 3개까지 쌓인다
@@ -15,9 +15,8 @@ namespace
     constexpr float MarkSize = 64.0f;     // 그릴 크기. 그림 한 칸(32)을 2배로 키운다 (정수 배라 도트가 고르게 커진다)
     // 표식 가운데 자리 (발 기준). 요괴 그림은 앞으로 숙여서 몸 전체의 가운데가 발보다 약 10px 앞에 있고,
     // 뿔·가시 끝은 발에서 약 108px 위까지 올라간다 (충돌용 bodyHeight 88보다 높다).
-    // 그래서 그림 가운데 위에 오게 앞으로 10, 점 줄이 가시 끝에서 8px 떨어지게 위로 140에 둔다.
-    constexpr float MarkForward = 10.0f;
-    constexpr float MarkHeight = 140.0f;
+    // 그래서 졸개는 그림 가운데 위에 오게 앞으로 10, 점 줄이 가시 끝에서 8px 떨어지게 위로 140 (EnemyStats 기본값).
+    constexpr float S = CharacterBase::Scale;  // 그림에 맞춘 거리는 그릴 때 배율(Scale)을 곱한다
 
     // 3개가 다 차면 진분홍으로 물들며 맥박처럼 진해졌다 옅어진다 ("이제 터뜨릴 때").
     // 그림을 한 색으로 꽉 덮으면 꽃 모양이 뭉개져서, 원래 색에 FullMarkFillMin~Max만큼만 섞는다.
@@ -48,22 +47,14 @@ namespace
     constexpr int MarkBonusDamage[4] = {0, 8, 20, 45};
 
     // 할퀴기 공격
-    constexpr float AttackRangeX = 110.0f;  // 주인공 발이 앞쪽 이 거리 안에 들어오면 공격을 시작한다
+    // 공격 시작 거리·예고·공격·회복 시간·공격 상자 크기는 EnemyStats
     constexpr float AttackRangeY = 60.0f;   // 높이 차이가 이보다 크면 (다른 발판) 공격하지 않는다
-    constexpr float WindupTime = 0.5f;      // 예고: 팔을 뒤로 젖히고 빨간 원이 줄어든다. 원이 닫히는 순간 할퀸다
-    constexpr float StrikeTime = 0.15f;     // 휘두른 자세
-    constexpr float RecoverTime = 0.45f;    // 숨 고르기. 이때가 반격 기회다
-    constexpr float AttackCooldown = 1.0f;  // 회복이 끝난 뒤 다시 공격하기까지
     constexpr float InterruptCooldown = 0.8f;  // 예고 중에 맞아서 공격이 끊겼을 때
-    // 할퀴기 상자 (발 기준). 앞으로 길게, 몸 높이쯤
-    constexpr float ClawReach = 105.0f;
-    constexpr float ClawBack = 5.0f;
-    constexpr float ClawHeight = 90.0f;
 
     // 예고 원: 크게 시작해 몸 크기로 줄어든다. 줄어들수록 진해진다.
-    constexpr float RingStartSize = 280.0f;
-    constexpr float RingEndSize = 96.0f;
-    constexpr float RingCenterHeight = 50.0f;  // 발에서 몸 가운데까지
+    constexpr float RingStartSize = 280.0f * S;
+    constexpr float RingEndSize = 96.0f * S;
+    constexpr float RingCenterRatio = 0.57f; // 발에서 몸 가운데까지 = 몸 높이 × 이 비율 (졸개 88 → 50)
     constexpr float WarnR = 1.0f;              // 위험 빨강 (#FF2A3A 쯤). 빨강은 적의 공격에만 쓴다
     constexpr float WarnG = 0.16f;
     constexpr float WarnB = 0.23f;
@@ -79,18 +70,48 @@ bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
     hitSounds[1] = audio->Load(L"enemy_hit_2.wav");
     hitSounds[2] = audio->Load(L"enemy_hit_3.wav");
 
+    blockSound = audio->Load(L"shield_block.wav");
+    guardBreakSound = audio->Load(L"hit_heavy.wav");
+
     // 그림이 늘면 &&로 이어 붙인다.
     const std::wstring folder = GetExecutableDirectory() + L"assets\\sprites\\";
-    if (!walkTexture.Load(device, folder + L"enemy_grunt_walk.png") ||
-        !attackTexture.Load(device, folder + L"enemy_grunt_attack.png") ||
+    const std::wstring enemyFolder = folder + L"enemies\\";
+    if (!grunt.walk.Load(device, folder + L"enemy_grunt_walk.png") ||
+        !grunt.attack.Load(device, folder + L"enemy_grunt_attack.png") ||
+        !grunt.dissolve.Load(device, folder + L"enemy_grunt_dissolve.png") ||
+        !guardian.walk.Load(device, enemyFolder + L"ink_guardian_walk.png") ||
+        !guardian.attack.Load(device, enemyFolder + L"ink_guardian_slash.png") ||
+        !guardian.hurt.Load(device, enemyFolder + L"ink_guardian_hurt.png") ||
+        !guardian.dissolve.Load(device, enemyFolder + L"ink_guardian_dissolve.png") ||
+        !guardian.block.Load(device, enemyFolder + L"ink_guardian_block.png") ||
         !ringTexture.Load(device, folder + L"fx_ring.png") ||
-        !dissolveTexture.Load(device, folder + L"enemy_grunt_dissolve.png") ||
         !markTexture.Load(device, folder + L"plum_mark.png"))
     {
         fputs("[Enemy] Failed to load enemy sprites.\n", stderr);
         return false;
     }
+    // 방패 무사 그림은 왼쪽을 보고 그려졌고, 맞는 그림이 4칸 있다.
+    guardian.facesLeft = true;
+    guardian.hurtFrames = 4;
     return true;
+}
+
+Enemy::Enemy(const EnemyResources& resources, const EnemySprites& sprites, const EnemyStats& stats)
+    : resources(resources), sprites(sprites), stats(stats)
+{
+    // 요괴는 처음에 왼쪽(주인공 쪽)을 본다.
+    facingLeft = true;
+    bodyHalfWidth = stats.bodyHalfWidth * GetScale();  // 그림 기준 × 그리기 배율
+    bodyHeight = stats.bodyHeight * GetScale();
+    health = stats.maxHealth;
+}
+
+void Enemy::PlaySound(Audio::SoundId sound, float volume) const
+{
+    if (resources.audio)
+    {
+        resources.audio->Play(sound, volume);
+    }
 }
 
 bool Enemy::Overlaps(float left, float top, float right, float bottom) const
@@ -184,20 +205,42 @@ void Enemy::Update(float deltaTime, float targetX, float targetY)
 void Enemy::UpdatePatrol(float deltaTime, float targetX, float targetY)
 {
     // 주인공이 가까이 있으면 그쪽을 보고 예고를 시작한다.
-    // (뒤에 있어도 돌아본다. 등 뒤로 돌아가 피하는 건 돌진·점프로 한다)
+    // 등 뒤에 있으면 stats.turnDelay만큼 지나야 돌아본다 (졸개는 0이라 바로 돌아본다).
+    // 방패 무사처럼 느린 적은 이 틈에 등을 칠 수 있다.
     const float dx = targetX - feetX;
-    if (attackCooldown <= 0.0f && IsOnGround() &&
-        std::fabs(dx) <= AttackRangeX && std::fabs(targetY - feetY) <= AttackRangeY)
+    const bool sameFloor = std::fabs(targetY - feetY) <= AttackRangeY;
+    const bool behind = facingLeft ? dx > 0.0f : dx < 0.0f;
+    const float noticeRange = std::max(stats.attackRangeX, stats.chaseRange) * GetScale();
+    if (sameFloor && behind && std::fabs(dx) <= noticeRange)
+    {
+        turnTime += deltaTime;
+    }
+    else
+    {
+        turnTime = 0.0f;
+    }
+    const bool canFace = !behind || turnTime >= stats.turnDelay;
+
+    if (attackCooldown <= 0.0f && IsOnGround() && sameFloor && canFace &&
+        std::fabs(dx) <= stats.attackRangeX * GetScale())
     {
         facingLeft = dx < 0.0f;
+        turnTime = 0.0f;
         state = State::Windup;
         stateTime = 0.0f;
         return;
     }
 
+    // 쫓아오는 적: 가까우면 순찰 대신 주인공 쪽으로 걷는다.
+    if (stats.chaseRange > 0.0f && sameFloor && std::fabs(dx) <= stats.chaseRange * GetScale())
+    {
+        UpdateChase(deltaTime, targetX);
+        return;
+    }
+
     // 2. 바라보는 쪽으로 걷는다. 왼쪽이면 -1, 오른쪽이면 +1
     const float dir = facingLeft ? -1.0f : 1.0f;
-    const MoveResult result = MoveBy(WalkSpeed * deltaTime * dir, 0.0f);
+    const MoveResult result = MoveBy(stats.walkSpeed * deltaTime * dir, 0.0f);
 
     // 3. 벽에 막혔으면 뒤돈다.
     if (result.blockedX)
@@ -219,35 +262,64 @@ void Enemy::UpdatePatrol(float deltaTime, float targetX, float targetY)
     walkAnimation.Update(deltaTime);
 }
 
+void Enemy::UpdateChase(float deltaTime, float targetX)
+{
+    const float dx = targetX - feetX;
+    const bool behind = facingLeft ? dx > 0.0f : dx < 0.0f;
+    // 등 뒤면 제자리에서 버티다가 turnDelay가 지나면 돌아본다.
+    if (behind)
+    {
+        if (turnTime >= stats.turnDelay)
+        {
+            facingLeft = !facingLeft;
+            turnTime = 0.0f;
+        }
+        return;
+    }
+    // 이미 공격 거리 안이면 (다시 공격할 수 있을 때까지) 더 붙지 않고 버틴다.
+    if (std::fabs(dx) <= stats.attackRangeX * GetScale() * 0.8f)
+    {
+        return;
+    }
+    // 발 앞이 낭떠러지면 쫓지 않고 멈춘다 (떨어지지 않게).
+    const float dir = facingLeft ? -1.0f : 1.0f;
+    if (level && IsOnGround() && !level->IsSolidAt(feetX + dir * (bodyHalfWidth + 2.0f), feetY + 1.0f))
+    {
+        return;
+    }
+    MoveBy(stats.walkSpeed * deltaTime * dir, 0.0f);
+    walkAnimation.Update(deltaTime);
+}
+
 void Enemy::UpdateAttack(float deltaTime)
 {
     // 공격 중에는 걷지 않는다. 시간이 차면 다음 단계로 넘어간다.
     stateTime += deltaTime;
 
-    if (state == State::Windup && stateTime >= WindupTime)
+    if (state == State::Windup && stateTime >= stats.windupTime)
     {
         // 원이 닫혔다: 할퀸다. 상자는 이 순간 한 번만 만든다.
         state = State::Strike;
         stateTime = 0.0f;
         const float front = facingLeft ? -1.0f : 1.0f;
-        const float nearX = feetX - front * ClawBack;
-        const float farX = feetX + front * ClawReach;
+        const float nearX = feetX - front * stats.attackBack * GetScale();
+        const float farX = feetX + front * stats.attackReach * GetScale();
         pendingAttackBox.left = std::min(nearX, farX);
         pendingAttackBox.right = std::max(nearX, farX);
-        pendingAttackBox.top = feetY - ClawHeight;
+        pendingAttackBox.top = feetY - stats.attackHeight * GetScale();
         pendingAttackBox.bottom = feetY;
         attackBoxPending = true;
     }
-    else if (state == State::Strike && stateTime >= StrikeTime)
+    else if (state == State::Strike && stateTime >= stats.strikeTime)
     {
         state = State::Recover;
         stateTime = 0.0f;
     }
-    else if (state == State::Recover && stateTime >= RecoverTime)
+    else if (state == State::Recover && stateTime >= stats.recoverTime)
     {
         state = State::Patrol;
         stateTime = 0.0f;
-        attackCooldown = AttackCooldown;
+        attackCooldown = stats.attackCooldown;
     }
 }
 
@@ -264,15 +336,18 @@ void Enemy::TakeDamage(int damage, float attackerX)
 void Enemy::ReactToHit(int hit, float attackerX)
 {
     flashTime = HitFlashTime;
-    staggerTime = HitStaggerTime[hit];
-    const float away = feetX >= attackerX ? 1.0f : -1.0f;
-    knockbackSpeed = away * HitKnockbackSpeed[hit];
+    PlaySound(resources.hitSounds[nextHitSound], HitSoundVolume);
+    nextHitSound = (nextHitSound + 1) % 3;
+    Stagger(HitStaggerTime[hit], HitKnockbackSpeed[hit], attackerX);
+}
 
-    if (resources.audio)
-    {
-        resources.audio->Play(resources.hitSounds[nextHitSound], HitSoundVolume);
-        nextHitSound = (nextHitSound + 1) % 3;
-    }
+void Enemy::Stagger(float time, float knockback, float attackerX)
+{
+    staggerTime = time;
+    staggerLength = time;
+    turnTime = 0.0f;  // 맞으면 돌아보기도 처음부터 다시 (등 뒤 연타가 끊기지 않게)
+    const float away = feetX >= attackerX ? 1.0f : -1.0f;
+    knockbackSpeed = away * knockback;
 
     // 예고나 할퀴기 중에 맞으면 공격이 끊긴다 (먼저 때리면 이긴다).
     if (state == State::Windup || state == State::Strike)
@@ -301,9 +376,13 @@ void Enemy::UpdateMarks(float deltaTime)
 
 void Enemy::Draw(SpriteRenderer& spriteRenderer) const
 {
+    // 그림이 왼쪽을 보고 그려졌으면 뒤집기를 거꾸로: 왼쪽을 볼 때 그대로, 오른쪽을 볼 때 뒤집는다.
+    const bool flip = facingLeft != sprites.facesLeft;
     if (IsDead())
     {
-        spriteRenderer.Draw(resources.dissolveTexture, std::round(feetX - PivotX), std::round(feetY - PivotY), FrameSize, FrameSize, facingLeft, dissolveAnimation.GetUvRect());
+        spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
+        spriteRenderer.Draw(sprites.dissolve, std::round(feetX - PivotX * GetScale()), std::round(feetY - PivotY * GetScale()), FrameSize * GetScale(), FrameSize * GetScale(), flip, dissolveAnimation.GetUvRect());
+        spriteRenderer.SetSmooth(false);
         return;
     }
     // 맞은 순간에는 몸 전체를 흰색으로 칠한다 (모양은 그대로, 색만 흰 실루엣).
@@ -316,7 +395,7 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
     else if (state == State::Windup)
     {
         // 예고: 몸이 빨갛게 빠르게 깜빡이고, 할퀴기가 가까울수록 더 빨개진다.
-        const float progress = stateTime / WindupTime;  // 0 → 1
+        const float progress = stateTime / stats.windupTime;  // 0 → 1
         const float blink = 0.5f + 0.5f * std::sin(stateTime * WarnPulsePerSecond * 2.0f * Pi);
         bodyTint.r = WarnR;
         bodyTint.g = WarnG;
@@ -325,24 +404,39 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
     }
 
     // 공격 중이면 할퀴기 그림의 칸을 고른다: 예고 앞 절반 0, 뒤 절반 1, 할퀴기 2, 회복 3
-    const Texture* bodyTexture = &resources.walkTexture;
+    const Texture* bodyTexture = &sprites.walk;
     UvRect bodyUv = walkAnimation.GetUvRect();
-    if (state != State::Patrol)
+    if (staggerTime > 0.0f && sprites.hurtFrames > 0)
+    {
+        // 맞는 그림이 있으면 멈칫하는 동안 처음부터 끝까지 한 번 넘긴다.
+        const float progress = 1.0f - staggerTime / std::max(staggerLength, 0.001f);  // 0 → 1
+        const int frame = std::min(sprites.hurtFrames - 1, static_cast<int>(progress * sprites.hurtFrames));
+        const float width = 1.0f / static_cast<float>(sprites.hurtFrames);
+        bodyTexture = &sprites.hurt;
+        bodyUv = UvRect{static_cast<float>(frame) * width, 0.0f, width, 1.0f};
+    }
+    else if (state != State::Patrol)
     {
         int frame = 3;
         if (state == State::Windup)
         {
-            frame = stateTime < WindupTime * 0.5f ? 0 : 1;
+            frame = stateTime < stats.windupTime * 0.5f ? 0 : 1;
         }
         else if (state == State::Strike)
         {
             frame = 2;
         }
-        bodyTexture = &resources.attackTexture;
+        bodyTexture = &sprites.attack;
         bodyUv = UvRect{static_cast<float>(frame) / 4.0f, 0.0f, 0.25f, 1.0f};
     }
-    spriteRenderer.Draw(*bodyTexture, std::round(feetX - PivotX), std::round(feetY - PivotY),
-                        FrameSize, FrameSize, facingLeft, bodyUv, 0.0f, bodyTint);
+    else
+    {
+        GetOverrideFrame(bodyTexture, bodyUv);  // 자식의 특별한 그림 (방패 무사의 막기). 없으면 걷기 그대로
+    }
+    spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
+    spriteRenderer.Draw(*bodyTexture, std::round(feetX - PivotX * GetScale()), std::round(feetY - PivotY * GetScale()),
+                        FrameSize * GetScale(), FrameSize * GetScale(), flip, bodyUv, 0.0f, bodyTint);
+    spriteRenderer.SetSmooth(false);
 
     if (state == State::Windup)
     {
@@ -360,9 +454,9 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
 
         const UvRect uv{static_cast<float>(markCount - 1) / 3.0f, 0.0f, 1.0f / 3.0f, 1.0f};
         // Draw는 왼쪽 위를 받으므로, 표식 가운데(발 x, 머리 위)에서 크기의 절반만큼 왼쪽·위로 간다.
-        const float forward = facingLeft ? -MarkForward : MarkForward;  // 그림이 뒤집히면 앞쪽도 바뀐다
+        const float forward = facingLeft ? -stats.markForward * GetScale() : stats.markForward * GetScale();  // 그림이 뒤집히면 앞쪽도 바뀐다
         const float x = feetX + forward - MarkSize * 0.5f;
-        const float y = feetY - MarkHeight - MarkSize * 0.5f;
+        const float y = feetY - stats.markHeight * GetScale() - MarkSize * 0.5f;
         // 3개가 차면 진분홍을 섞는다. 섞는 양이 sin 곡선을 따라 Min ↔ Max를 오가서 맥박처럼 보인다.
         SpriteTint tint;  // 기본값 = 원래 색 그대로
         if (markCount >= MaxMarks)
@@ -387,11 +481,11 @@ void Enemy::DrawWarningRing(SpriteRenderer& spriteRenderer) const
 {
     // 빨간 원이 크게 시작해 몸 크기로 줄어든다. 원이 몸에 닿는 순간 = 할퀴는 순간.
     // 빛처럼 보이게 더하기로 그린다 (어두운 배경에서 밝게 뜬다).
-    const float progress = std::min(1.0f, stateTime / WindupTime);   // 0 → 1
+    const float progress = std::min(1.0f, stateTime / stats.windupTime);   // 0 → 1
     const float eased = 1.0f - (1.0f - progress) * (1.0f - progress);  // 처음엔 빨리, 끝에선 천천히 조여든다
-    const float size = RingStartSize + (RingEndSize - RingStartSize) * eased;
+    const float size = (RingStartSize + (RingEndSize - RingStartSize) * eased) * stats.sizeScale;  // 큰 적은 원도 크게
     const float centerX = feetX;
-    const float centerY = feetY - RingCenterHeight;
+    const float centerY = feetY - bodyHeight * RingCenterRatio;
 
     SpriteTint tint;
     tint.r = WarnR;

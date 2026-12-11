@@ -8,9 +8,16 @@ class SpriteRenderer;
 
 // 스테이지. 텍스트 파일에서 두 가지로 막힌 곳(바닥, 벽, 발판, 천장)을 정한다.
 // 1) 타일 줄: 한 글자가 32px 한 칸이다. 줄 수 × 글자 수가 스테이지 크기다.
-//    '#' 막힌 칸   '.' 빈칸   'P' 시작 위치(이 칸의 바닥에 발을 둔다)   'E' 적 자리(여러 개 가능)
+//    '#' 막힌 칸   '.' 빈칸   'P' 시작 위치(이 칸의 바닥에 발을 둔다)   'E' 졸개 'G' 방패 무사 자리(여러 개 가능)
 // 2) 사각형 줄: "rect 왼쪽 위 오른쪽 아래" (픽셀). 그려진 배경에 맞춰 픽셀 단위로 정확히 막을 때 쓴다.
 //    예) rect 0 555 2176 736  → 위쪽 면(발이 닿는 높이)이 555인 바닥
+// 3) 배경 줄: "background 경로" (실행 파일 폴더 기준). 방마다 그림이 다르다.
+// 4) 문 줄: "door 이름 왼쪽 위 오른쪽 아래 도착X 도착Y 갈맵 갈문이름"
+//    문 사각형 안에서 W(또는 ↑)를 누르면 '갈맵'의 '갈문이름' 문의 도착 자리(발 위치)로 간다.
+//    도착 자리 = 다른 방에서 이 문으로 들어왔을 때 서는 곳.
+// 5) 끝 출구 줄: "exit 이름 왼쪽 위 오른쪽 아래 도착X 도착Y 갈맵 갈문이름" (문 줄과 같은 모양)
+//    맵 끝에 두는 문. 사각형 안에 발이 닿기만 하면 W 없이 바로 넘어간다 (걸어서·뛰어서 모두).
+//    도착 자리는 사각형 밖에 두어야 넘어오자마자 되돌아가지 않는다.
 // '#' 칸도 불러올 때 사각형으로 바꿔서, 충돌은 모두 사각형으로 계산한다.
 // 스테이지 바깥은 모두 막힌 곳으로 본다. 그래서 따로 벽을 두르지 않아도 밖으로 못 나간다.
 class Level
@@ -65,13 +72,29 @@ public:
     float GetStartX() const { return startX; }
     float GetStartY() const { return startY; }
 
-    // 적이 처음 서 있을 발 위치. 맵의 'E' 칸마다 하나.
+    // 적이 처음 서 있을 발 위치. 맵의 적 칸마다 하나. kind = 그 칸의 글자 (E 졸개, G 방패 무사)
     struct SpawnPoint
     {
         float x = 0.0f;
         float y = 0.0f;
+        char kind = 'E';  // 그 칸의 글자: E 졸개, G 방패 무사
     };
     const std::vector<SpawnPoint>& GetEnemySpawns() const { return enemySpawns; }
+
+    // 다른 방으로 가는 문 (맵의 door 줄)
+    struct Door
+    {
+        std::string name;
+        SolidRect area;             // 이 안에 발이 있으면 들어갈 수 있다 (막힌 곳은 아님)
+        float arriveX = 0.0f;       // 다른 방에서 이 문으로 왔을 때 설 발 위치
+        float arriveY = 0.0f;
+        std::string targetMap;      // assets/levels 안의 맵 파일 이름
+        std::string targetDoor;     // 그 맵의 문 이름
+        bool automatic = false;     // exit 줄이면 true: 닿기만 하면 넘어간다
+    };
+    // 발 위치 (x, y)가 들어 있는 문. 없으면 nullptr
+    const Door* FindDoorAt(float x, float y) const;
+    const Door* FindDoor(const std::string& name) const;
 
     // 화면에 보이는 칸만 그린다. (cameraX, cameraY)는 화면 왼쪽 위의 세계 좌표다.
     void Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
@@ -89,6 +112,7 @@ private:
     float startX = 0.0f;
     float startY = 0.0f;
     std::vector<SpawnPoint> enemySpawns;
+    std::vector<Door> doors;
 
     Texture tileTexture;  // 2칸: 0 = 속, 1 = 윗면(위가 빈칸인 칸)
     Texture backgroundTexture;

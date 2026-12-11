@@ -7,6 +7,7 @@
 #include "Core/Input.h"
 #include "Core/Paths.h"
 #include "Game/Combat.h"
+#include "Game/ShieldGuardian.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
@@ -25,6 +26,12 @@ namespace
     constexpr float CameraFollow = 10.0f;
     constexpr float CameraFeetRatio = 0.65f;  // 발이 화면 위에서부터 이 비율 높이에 오게 한다
 
+    // 방 바꾸기
+    constexpr const char* StartMap = "stage1_room_a.txt";
+    constexpr int DoorKey = 'W';         // 문 안에서 누르면 들어간다 (↑도 됨)
+    constexpr float FadeOutTime = 0.2f;  // 검게 덮이는 시간 (그동안 게임은 멈춤)
+    constexpr float FadeInTime = 0.25f;  // 새 방에서 밝아지는 시간
+
     float ClampCamera(float value, float levelSize, float screenSize)
     {
         // 스테이지 밖이 보이지 않게 자른다. 스테이지가 화면보다 작으면 0에 둔다.
@@ -32,20 +39,11 @@ namespace
     }
 }
 
-bool Game::Initialize(ID3D11Device* device, Audio& audio, float newScreenWidth, float newScreenHeight)
+bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidth, float newScreenHeight)
 {
+    device = newDevice;
     screenWidth = newScreenWidth;
     screenHeight = newScreenHeight;
-
-    // 1스테이지 방 A: 매화 숲 + 바깥 성문. 맵 파일은 배경에 그려진 바닥·계단·성벽에 맞춰 짰다.
-    // (예전 시험용 맵은 assets/levels/stage1.txt에 그대로 남아 있다)
-    const std::wstring folder = GetExecutableDirectory();
-    if (!level.Load(device, folder + L"assets\\levels\\stage1_room_a.txt") ||
-        !level.LoadBackground(device, folder + L"assets\\backgrounds\\stage1\\room-a.png"))
-    {
-        fputs("[Game] Level load failed.\n", stderr);
-        return false;
-    }
 
     if (!player.Initialize(device, audio))
     {
@@ -53,35 +51,123 @@ bool Game::Initialize(ID3D11Device* device, Audio& audio, float newScreenWidth, 
         return false;
     }
     player.SetLevel(&level);
-    player.SetFeetPosition(level.GetStartX(), level.GetStartY());
 
-    // 적: 그림·소리는 한 번만 불러 두고, 맵의 'E' 자리마다 적을 하나씩 만든다.
+    // 적 그림·소리는 한 번만 불러 둔다. 적은 방을 불러올 때 맵의 'E' 자리마다 만든다.
     if (!enemyResources.Load(device, audio))
     {
         fputs("[Game] Enemy initialization failed.\n", stderr);
         return false;
     }
+
+    if (!kunaiResources.Load(device) || !plumBurst.Initialize(device) || !stamina.Initialize(device) ||
+        !kunaiSelector.Initialize(device) ||
+        !fadeTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\ui_white.png"))
+    {
+        fputs("[Game] Kunai / plum burst / stamina bar initialization failed.\n", stderr);
+        return false;
+    }
+
+    // 1스테이지 방 A: 매화 숲 + 바깥 성문. 성문으로 방 B(산성 안)에 간다.
+    // (예전 시험용 맵은 assets/levels/stage1.txt에 그대로 남아 있다)
+    return LoadRoom(StartMap, "");
+}
+
+bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
+{
+    const std::wstring path = GetExecutableDirectory() + L"assets\\levels\\" +
+                              std::wstring(mapFile.begin(), mapFile.end());
+    if (!level.Load(device, path))
+    {
+        fprintf(stderr, "[Game] Room load failed: %s\n", mapFile.c_str());
+        return false;
+    }
+
+    // 쿠나이를 먼저 새로 (지난 방 적에게 박혀 있었을 수 있으니 적을 지우기 전에), 그다음 적을 새로 세운다.
+    // 지난 방 적은 다시 들어오면 되살아난다 (아직 방마다 기억하지 않는다).
+    kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
+    enemies.clear();
     for (const Level::SpawnPoint& spawn : level.GetEnemySpawns())
     {
-        auto enemy = std::make_unique<Enemy>(enemyResources);
+        // 맵 글자로 종류를 고른다. 목록은 Enemy를 가리키므로 자식(방패 무사)도 함께 담긴다.
+        std::unique_ptr<Enemy> enemy;
+        if (spawn.kind == 'G')
+        {
+            enemy = std::make_unique<ShieldGuardian>(enemyResources);
+        }
+        else
+        {
+            enemy = std::make_unique<Enemy>(enemyResources);
+        }
         enemy->SetLevel(&level);  // 없으면 벽·바닥을 모른다 (중력·충돌이 안 걸림)
         enemy->SetFeetPosition(spawn.x, spawn.y);
         enemies.push_back(std::move(enemy));
     }
 
-    if (!kunaiResources.Load(device) || !plumBurst.Initialize(device) || !stamina.Initialize(device) ||
-        !kunaiSelector.Initialize(device))
+    // 주인공: 문으로 왔으면 그 문의 도착 자리, 아니면 맵의 시작 위치
+    const Level::Door* door = doorName.empty() ? nullptr : level.FindDoor(doorName);
+    if (!doorName.empty() && !door)
     {
-        fputs("[Game] Kunai / plum burst / stamina bar initialization failed.\n", stderr);
-        return false;
+        fprintf(stderr, "[Game] Door '%s' not found in %s. Using start.\n", doorName.c_str(), mapFile.c_str());
     }
-    // 처음엔 주머니 안의 기본 쿠나이 (화면에는 없다)
-    kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
+    if (door)
+    {
+        player.EnterRoom(door->arriveX, door->arriveY);
+    }
+    else
+    {
+        player.EnterRoom(level.GetStartX(), level.GetStartY());
+    }
 
-    // 처음엔 카메라를 캐릭터 위치에 바로 맞춘다.
+    // 지난 방의 멈춤·흔들림·슬로모션은 끊고, 카메라는 주인공 위치에 바로 맞춘다.
+    hitStopRemaining = 0.0f;
+    slowMotionRemaining = 0.0f;
+    shakeRemaining = 0.0f;
     cameraX = ClampCamera(player.GetFeetX() - screenWidth * 0.5f, level.GetWidth(), screenWidth);
     cameraY = ClampCamera(player.GetFeetY() - screenHeight * CameraFeetRatio, level.GetHeight(), screenHeight);
     return true;
+}
+
+void Game::TryEnterDoor(const Input& input)
+{
+    if (fade != Fade::None)
+    {
+        return;
+    }
+    const Level::Door* door = level.FindDoorAt(player.GetFeetX(), player.GetFeetY());
+    if (!door)
+    {
+        return;
+    }
+    // 맵 끝 출구는 닿기만 하면 넘어간다. 보통 문은 땅에 서서 W(↑)를 눌러야 한다.
+    if (!door->automatic &&
+        (!player.CanUseDoor() || (!input.WasPressed(DoorKey) && !input.WasPressed(VK_UP))))
+    {
+        return;
+    }
+    pendingMap = door->targetMap;
+    pendingDoor = door->targetDoor;
+    fade = Fade::Out;
+    fadeTime = 0.0f;
+}
+
+void Game::UpdateFade(float deltaTime)
+{
+    if (fade == Fade::None)
+    {
+        return;
+    }
+    fadeTime += deltaTime;
+    if (fade == Fade::Out && fadeTime >= FadeOutTime)
+    {
+        // 다 어두워졌다: 방을 바꾸고 밝아지기 시작. 못 불러오면 지금 방에 그대로 남는다.
+        LoadRoom(pendingMap, pendingDoor);
+        fade = Fade::In;
+        fadeTime = 0.0f;
+    }
+    else if (fade == Fade::In && fadeTime >= FadeInTime)
+    {
+        fade = Fade::None;
+    }
 }
 
 void Game::Update(const Input& input, float deltaTime, float newScreenWidth, float newScreenHeight)
@@ -95,7 +181,11 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         level.SetShowTiles(!level.IsShowingTiles());
     }
 
-    if (hitStopRemaining > 0.0f)
+    if (fade == Fade::Out)
+    {
+        // 방을 떠나는 중: 게임을 멈추고 화면만 어두워진다.
+    }
+    else if (hitStopRemaining > 0.0f)
     {
         // 멈칫하는 동안은 게임 시간을 흘리지 않는다. 화면은 그대로 그린다.
         hitStopRemaining -= deltaTime;
@@ -112,6 +202,9 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         UpdateWorld(input, worldDelta);
     }
 
+    // 문은 멈칫(히트스톱) 중에도 본다. 누른 순간이 멈칫 프레임이면 입력을 놓치기 때문.
+    TryEnterDoor(input);
+    UpdateFade(deltaTime);
     UpdateShake(deltaTime);
     UpdateCamera(deltaTime);
 
@@ -223,4 +316,25 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
     spriteRenderer.SetCameraOffset(0.0f, 0.0f);
     stamina.Draw(spriteRenderer);
     kunaiSelector.Draw(spriteRenderer, kunaiResources, screenHeight);
+
+    // 방 바꾸기: 화면 전체를 검게 덮는다 (UI까지 덮는다).
+    float darkness = 0.0f;
+    if (fade == Fade::Out)
+    {
+        darkness = std::min(1.0f, fadeTime / FadeOutTime);
+    }
+    else if (fade == Fade::In)
+    {
+        darkness = 1.0f - std::min(1.0f, fadeTime / FadeInTime);
+    }
+    if (darkness > 0.0f)
+    {
+        SpriteTint black;
+        black.r = 0.0f;
+        black.g = 0.0f;
+        black.b = 0.0f;
+        black.fill = 1.0f;
+        black.opacity = darkness;
+        spriteRenderer.Draw(fadeTexture, 0.0f, 0.0f, screenWidth, screenHeight, false, UvRect{}, 0.0f, black);
+    }
 }

@@ -1,4 +1,6 @@
 #include "Graphics/Renderer.h"
+#include <algorithm>
+#include <cmath>
 #include "Graphics/GraphicsLog.h"
 #pragma comment(lib, "d3d11.lib")
 
@@ -172,15 +174,50 @@ bool Renderer::BeginFrame()
     ID3D11RenderTargetView* const renderTargets[] = {renderTargetView.Get()};
     context->OMSetRenderTargets(1, renderTargets, nullptr);
 
+    // 창 전체를 검게 지운다 (게임 화면 바깥 띠). 게임은 아래 뷰포트 안에만 그려진다.
+    const float clearColor[] = {0.0f, 0.0f, 0.0f, 1.0f};
+    context->ClearRenderTargetView(renderTargetView.Get(), clearColor);
+
+    // 뷰포트 = 게임 화면이 들어갈 자리. 게임은 gameWidth×gameHeight 좌표로 그리고,
+    // GPU가 이 사각형 크기로 늘려 준다 (1920×1080이면 1.5배).
+    float left = 0.0f;
+    float top = 0.0f;
+    float scale = 1.0f;
+    GetGameViewport(left, top, scale);
     D3D11_VIEWPORT viewport{};
-    viewport.Width = static_cast<float>(backBufferWidth);
-    viewport.Height = static_cast<float>(backBufferHeight);
+    viewport.TopLeftX = left;
+    viewport.TopLeftY = top;
+    viewport.Width = gameWidth * scale;
+    viewport.Height = gameHeight * scale;
     viewport.MaxDepth = 1.0f;
     context->RSSetViewports(1, &viewport);
-
-    const float clearColor[] = {0.12f, 0.05f, 0.20f, 1.0f};
-    context->ClearRenderTargetView(renderTargetView.Get(), clearColor);
     return true;
+}
+
+void Renderer::GetGameViewport(float& left, float& top, float& scale) const
+{
+    const float windowWidth = static_cast<float>(backBufferWidth);
+    const float windowHeight = static_cast<float>(backBufferHeight);
+    // 가로·세로 중 덜 늘어나는 쪽에 맞춘다 (비율 유지). 띠가 반씩 나뉘게 가운데에 둔다.
+    scale = std::min(windowWidth / gameWidth, windowHeight / gameHeight);
+    // 정수 배에 아주 가까우면 정수로 맞춘다 (픽셀이 고르게 커지도록)
+    const float rounded = std::round(scale);
+    if (rounded >= 1.0f && std::fabs(scale - rounded) < 0.01f)
+    {
+        scale = rounded;
+    }
+    left = std::floor((windowWidth - gameWidth * scale) * 0.5f);
+    top = std::floor((windowHeight - gameHeight * scale) * 0.5f);
+}
+
+void Renderer::WindowToGame(float windowX, float windowY, float& gameX, float& gameY) const
+{
+    float left = 0.0f;
+    float top = 0.0f;
+    float scale = 1.0f;
+    GetGameViewport(left, top, scale);
+    gameX = (windowX - left) / scale;
+    gameY = (windowY - top) / scale;
 }
 
 bool Renderer::EndFrame()

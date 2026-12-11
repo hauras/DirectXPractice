@@ -182,6 +182,13 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             {
                 continue;
             }
+            // 방패에 막혔다: 표식도 피해도 없이 튕겨 나가 사라진다 (주머니로 돌아온다).
+            if (!PassesShield() && enemy->BlocksAttackFrom(launchX))
+            {
+                enemy->BlockHit(0, launchX);
+                Remove();
+                return;
+            }
             // 기본은 표식 1개 (최대 3), 폭화는 피해와 표식 2개.
             // 관통은 false를 돌려준다: 박히지 않고 다음 적, 다음 검사점으로 계속 간다.
             if (!OnHitEnemy(*enemy, sampleX, sampleY))

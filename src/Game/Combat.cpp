@@ -20,6 +20,11 @@ namespace
     constexpr float StaminaPerHit = 4.0f;    // 평타가 맞을 때마다 (적 하나마다)
     constexpr float StaminaPerMark = 12.0f;  // 터뜨린 표식 1개마다 (3개면 36)
 
+    // 칼이 방패에 막혔을 때 / 3타로 방패를 깼을 때
+    constexpr float BlockHitStop = 0.05f;      // 막힌 손맛 ("탁" 걸린 느낌)
+    constexpr float GuardBreakHitStop = 0.12f;
+    constexpr float GuardBreakShake = 0.15f;
+
     // 표식이 터지는 자리: 적 몸 가운데쯤 (몸 높이의 55% 위)
     constexpr float BurstHeightRatio = 0.55f;
 
@@ -41,7 +46,7 @@ namespace
 
 namespace Combat
 {
-    void PushEnemiesOutOfPlayer(const Player& player, EnemyList& enemies)
+    void PushEnemiesOutOfPlayer(Player& player, EnemyList& enemies)
     {
         // 회피 중에도 밀지 않는다: 적을 뚫고 뒤로 빠져나갈 수 있어야 한다.
         if (player.IsDashing() || player.IsDodging())
@@ -54,7 +59,17 @@ namespace Combat
         const float bottom = player.GetFeetY();
         for (const std::unique_ptr<Enemy>& enemy : enemies)
         {
-            enemy->PushOutOf(left, top, right, bottom);
+            if (!enemy->IsHeavy())
+            {
+                enemy->PushOutOf(left, top, right, bottom);
+                continue;
+            }
+            // 무거운 적: 겹쳤으면 주인공을 적 몸 밖으로 옮긴다.
+            if (enemy->Overlaps(left, top, right, bottom))
+            {
+                player.StepOutOf(enemy->GetFeetX() - enemy->GetBodyHalfWidth(),
+                                 enemy->GetFeetX() + enemy->GetBodyHalfWidth());
+            }
         }
     }
 
@@ -72,6 +87,19 @@ namespace Combat
         {
             if (!enemy->Overlaps(box.left, box.top, box.right, box.bottom))
             {
+                continue;
+            }
+
+            // 방패에 막혔다: 피해·표식·스태미나 없이 짧게 멈칫만. 3타째면 방패가 깨지며 크게 멈춘다.
+            if (enemy->BlocksAttackFrom(player.GetFeetX()))
+            {
+                const bool broke = enemy->BlockHit(box.hit, player.GetFeetX());
+                if (!broke)
+                {
+                    player.OnAttackBlocked(enemy->GetFeetX());  // 깨지지 않았으면 주인공이 튕겨 나간다
+                }
+                feedback.hitStop = std::max(feedback.hitStop, broke ? GuardBreakHitStop : BlockHitStop);
+                feedback.shake = std::max(feedback.shake, broke ? GuardBreakShake : 0.0f);
                 continue;
             }
 

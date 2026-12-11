@@ -24,6 +24,9 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
 
     tiles.clear();
     rectLines.clear();
+    doors.clear();
+    hasBackground = false;  // 방을 바꿀 때 지난 방 그림이 남지 않게
+    std::wstring backgroundPath;
     std::string line;
     while (std::getline(file, line))
     {
@@ -50,7 +53,43 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             rectLines.push_back(rect);
             continue;
         }
+        if (line.compare(0, 11, "background ") == 0)
+        {
+            const std::string relative = line.substr(11);
+            backgroundPath.assign(relative.begin(), relative.end());  // 경로는 영어만 쓴다
+            continue;
+        }
+        // door 줄과 exit 줄은 모양이 같다. exit는 닿기만 하면 넘어간다.
+        const bool isDoor = line.compare(0, 5, "door ") == 0;
+        const bool isExit = line.compare(0, 5, "exit ") == 0;
+        if (isDoor || isExit)
+        {
+            char name[64] = {};
+            char targetMap[128] = {};
+            char targetDoor[64] = {};
+            Door door;
+            if (sscanf_s(line.c_str() + 5, "%63s %f %f %f %f %f %f %127s %63s",
+                         name, static_cast<unsigned>(sizeof(name)),
+                         &door.area.left, &door.area.top, &door.area.right, &door.area.bottom,
+                         &door.arriveX, &door.arriveY,
+                         targetMap, static_cast<unsigned>(sizeof(targetMap)),
+                         targetDoor, static_cast<unsigned>(sizeof(targetDoor))) != 9)
+            {
+                fprintf(stderr, "[Level] Bad door line: %s\n", line.c_str());
+                return false;
+            }
+            door.name = name;
+            door.targetMap = targetMap;
+            door.targetDoor = targetDoor;
+            door.automatic = isExit;
+            doors.push_back(door);
+            continue;
+        }
         tiles.push_back(line);
+    }
+    if (!backgroundPath.empty() && !LoadBackground(device, GetExecutableDirectory() + backgroundPath))
+    {
+        return false;
     }
 
     rows = static_cast<int>(tiles.size());
@@ -98,16 +137,17 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
         }
     }
 
-    // 적 자리 'E': 시작 위치처럼 그 칸의 가운데 아래(바닥)에 발을 둔다. 여러 개 둘 수 있다.
+    // 적 자리 'E'(졸개)·'G'(방패 무사): 시작 위치처럼 그 칸의 가운데 아래(바닥)에 발을 둔다. 여러 개 둘 수 있다.
     enemySpawns.clear();
     for (int row = 0; row < rows; ++row)
     {
         for (int column = 0; column < static_cast<int>(tiles[row].size()); ++column)
         {
-            if (tiles[row][column] == 'E')
+            const char cell = tiles[row][column];
+            if (cell == 'E' || cell == 'G')
             {
                 enemySpawns.push_back({(static_cast<float>(column) + 0.5f) * TileSize,
-                                       static_cast<float>(row + 1) * TileSize});
+                                       static_cast<float>(row + 1) * TileSize, cell});
             }
         }
     }
@@ -223,6 +263,30 @@ bool Level::OverlapsSolid(float left, float top, float right, float bottom) cons
     return FindOverlap(left, top, right, bottom).hit;
 }
 
+const Level::Door* Level::FindDoorAt(float x, float y) const
+{
+    for (const Door& door : doors)
+    {
+        if (x >= door.area.left && x < door.area.right && y >= door.area.top && y <= door.area.bottom)
+        {
+            return &door;
+        }
+    }
+    return nullptr;
+}
+
+const Level::Door* Level::FindDoor(const std::string& name) const
+{
+    for (const Door& door : doors)
+    {
+        if (door.name == name)
+        {
+            return &door;
+        }
+    }
+    return nullptr;
+}
+
 void Level::Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
                  float screenWidth, float screenHeight) const
 {
@@ -291,5 +355,21 @@ void Level::Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
         }
         spriteRenderer.Draw(tileTexture, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
                             false, inner, 0.0f, tileTint);
+    }
+
+    // 문은 맞춰 보기(F1)일 때만 분홍으로 보여 준다.
+    if (hasBackground && showTiles)
+    {
+        SpriteTint doorTint;
+        doorTint.r = 1.0f;
+        doorTint.g = 0.4f;
+        doorTint.b = 0.8f;
+        doorTint.fill = 1.0f;
+        doorTint.opacity = 0.4f;
+        for (const Door& door : doors)
+        {
+            spriteRenderer.Draw(tileTexture, door.area.left, door.area.top, door.area.right - door.area.left,
+                                door.area.bottom - door.area.top, false, inner, 0.0f, doorTint);
+        }
     }
 }

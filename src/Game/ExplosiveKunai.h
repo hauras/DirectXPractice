@@ -12,6 +12,7 @@ public:
 
 protected:
     bool OnHitEnemy(Enemy& enemy, float hitX, float hitY) override;
+    bool PassesShield() const override { return true; }  // ★ 방패에 그대로 박혀 터진다
     void UpdateStuck(float deltaTime) override;
     const Texture& GetSprite() const override { return resources.explosive; }
 

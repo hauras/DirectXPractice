@@ -11,6 +11,7 @@ public:
 
 protected:
     bool OnHitEnemy(Enemy& enemy, float hitX, float hitY) override;
+    bool PassesShield() const override { return true; }  // ★ 방패를 뚫는다
     void UpdateEffects(float deltaTime) override;
     void DrawEffects(SpriteRenderer& spriteRenderer) const override;
     const Texture& GetSprite() const override { return resources.piercing; }

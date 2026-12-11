@@ -13,6 +13,7 @@ namespace
     constexpr float MoveSubstep = 8.0f;      // 한 번에 이보다 많이 움직이면 나눠서 움직인다 (벽 뚫기 방지)
     constexpr float Gravity = 2000.0f;       // 초당 속도 증가량 (픽셀/초²)
     constexpr float MaxFallSpeed = 1200.0f;  // 너무 빨라지지 않게 막는 최대 낙하 속도
+    constexpr float MaxStepUp = 34.0f;       // 걸어서 그냥 올라서는 턱 높이 (마당 계단 19·20·32px). 이보다 높으면 뛰어야 한다
 }
 
 bool CharacterBase::LoadSprite(Texture& texture, ID3D11Device* device, const wchar_t* fileName)
@@ -29,9 +30,11 @@ void CharacterBase::DrawFrame(SpriteRenderer& spriteRenderer, const Texture& tex
                               const UvRect& uv, float rotation) const
 {
     // 픽셀아트가 흔들리지 않게 그리는 위치는 정수 픽셀로 맞춘다.
-    const float drawX = std::round(feetX - PivotX);
-    const float drawY = std::round(feetY - PivotY);
-    spriteRenderer.Draw(texture, drawX, drawY, FrameSize, FrameSize, facingLeft, uv, rotation);
+    const float drawX = std::round(feetX - DrawPivotX);
+    const float drawY = std::round(feetY - DrawPivotY);
+    spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
+    spriteRenderer.Draw(texture, drawX, drawY, DrawSize, DrawSize, facingLeft, uv, rotation);
+    spriteRenderer.SetSmooth(false);
 }
 
 CharacterBase::MoveResult CharacterBase::MoveBy(float moveX, float moveY)
@@ -57,7 +60,7 @@ CharacterBase::MoveResult CharacterBase::MoveBy(float moveX, float moveY)
         {
             feetX += stepX;
             const Level::Overlap hit = FindLevelOverlap();
-            if (hit.hit)
+            if (hit.hit && !TryStepUp(hit.minTop))
             {
                 // 부딪힌 곳의 옆면에 몸통 옆면을 딱 붙인다.
                 feetX = stepX > 0.0f ? hit.minLeft - bodyHalfWidth : hit.maxRight + bodyHalfWidth;
@@ -77,6 +80,24 @@ CharacterBase::MoveResult CharacterBase::MoveBy(float moveX, float moveY)
         }
     }
     return result;
+}
+
+bool CharacterBase::TryStepUp(float obstacleTop)
+{
+    // 낮은 턱(계단 한 칸 등)은 벽으로 막지 않고 그 위로 올라선다. 뛰어오르는 중에는 하지 않는다.
+    const float rise = feetY - obstacleTop;
+    if (velocityY < 0.0f || rise <= 0.0f || rise > MaxStepUp)
+    {
+        return false;
+    }
+    const float oldFeetY = feetY;
+    feetY = obstacleTop;
+    if (OverlapsLevel())
+    {
+        feetY = oldFeetY;  // 올라선 자리도 막혀 있으면 (머리 위가 낮으면) 그냥 벽이다
+        return false;
+    }
+    return true;
 }
 
 Level::Overlap CharacterBase::FindLevelOverlap() const
