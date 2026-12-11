@@ -32,16 +32,26 @@ namespace
     constexpr int ThrowReleaseFrame = 3;
 
     // 돌진 (PLAN.md "4. 돌진 베기")
-    // 거의 순간이동처럼 보이게 아주 빠르게 간다. 빈 길은 잔상과 빛줄기가 채운다.
+    // 순간이동: 잠깐 웅크렸다가 한 프레임 만에 목표에 나타난다. 빈 길은 잔상과 빛줄기가 채운다.
     // (참고 GIF assets/concept/plum-dash-no-final-slash.gif: 약 570px를 0.1초에)
-    constexpr float DashSpeed = 5000.0f;      // 평균 초당 픽셀. 걸리는 시간 = 거리 / 이 값
-    constexpr float MinDashMoveTime = 0.05f;  // 아주 가까워도 이 시간은 걸려서 연출이 보이게
+    // 날아가는 시간. 0이면 웅크린 다음 한 프레임 만에 도착한다 (순간이동). 지나간 길에는 잔상·꽃잎·빛줄기가 남는다.
+    // 예전처럼 보이게 날아가려면 0.08 정도를 넣는다.
+    constexpr float DashMoveTime = 0.0f;
     constexpr float DashStartTime = 0.05f;    // 1번 칸(출발). 이 동안은 제자리에서 웅크린다
     constexpr float DashSwingTime = 0.05f;    // 2·3번 칸을 번갈아 보여 주는 간격
     constexpr float DashArriveTime = 0.12f;   // 4번 칸(도착)
     constexpr float KunaiToFeetY = 56.0f;     // 쿠나이 위치에 몸 가운데가 오도록 발을 이만큼 아래에 둔다
     constexpr float MaxDashTilt = 1.05f;      // 날아가는 칸을 기울이는 최대 각도 (약 60도)
     constexpr float DashFinishTimeout = 0.15f; // 벽에 걸려 목표에 못 가도 이 시간이 지나면 도착으로 친다
+
+    // 회피 (PLAN.md "전투 설계"). 방향키 쪽으로, 안 누르면 뒤로 짧게 미끄러진다. 하는 동안 무적.
+    constexpr int DodgeKey = VK_SHIFT;
+    constexpr float DodgeTime = 0.25f;          // 미끄러지는 시간
+    constexpr float DodgeDistance = 180.0f;     // 미끄러지는 거리 (처음 빠르고 끝에서 느려진다)
+    constexpr float DodgeCooldownTime = 0.4f;   // 끝난 뒤 다시 쓰기까지
+    constexpr float PerfectDodgeWindow = 0.12f; // 시작하고 이 시간 안에 적 공격이 닿으면 완벽 회피
+    constexpr float DodgeGhostInterval = 0.04f; // 흰 잔상을 찍는 간격 (초)
+    constexpr int DodgeFrame = 0;               // 그림: 돌진 시트 1번 칸(웅크림)을 기울이지 않고 쓴다
 
     // 칼 베기 3연타 (PLAN.md "8. 기본 베기 3연타"). 시트 11칸을 세 타가 나눠 쓴다.
     // 칸마다 보여 주는 시간 (초)
@@ -133,6 +143,22 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
             slashActive = false;
         }
     }
+    if (dodgeCooldown > 0.0f)
+    {
+        dodgeCooldown -= deltaTime;
+    }
+
+    if (state == State::Dodge)
+    {
+        UpdateDodge(deltaTime);
+        return;
+    }
+
+    // 회피는 던지기·베기 중에도 끊고 나갈 수 있다. 돌진 중에는 안 된다 (돌진이 이미 무적이다).
+    if (state != State::Dash && TryStartDodge(input))
+    {
+        return;
+    }
 
     // 던지는 동안은 이동하지 않고 던지기만 진행한다.
     if (state == State::Throw)
@@ -190,6 +216,7 @@ void Player::Update(const Input& input, float deltaTime, Kunai& kunai)
     if (IsOnGround())
     {
         canDoubleJump = true;
+        canAirDodge = true;
     }
 
     if (input.WasRightClicked())
@@ -373,6 +400,9 @@ void Player::Draw(SpriteRenderer& spriteRenderer) const
     case State::Attack:
         DrawFrame(spriteRenderer, attackTexture, attackAnimation.GetUvRectOf(attackFrame));
         break;
+    case State::Dodge:
+        DrawFrame(spriteRenderer, dashTexture, dashAnimation.GetUvRectOf(DodgeFrame));
+        break;
     }
 
     // 베기 궤적 중 캐릭터 앞에 그릴 부분 (1타 전부, 3타 링 아랫부분).
@@ -460,6 +490,9 @@ void Player::ChangeState(State newState)
         break;
     case State::Attack:
         // 몇 번째 타부터 시작할지는 StartAttackHit()가 정한다.
+        break;
+    case State::Dodge:
+        // 방향과 출발점은 TryStartDodge()가 정한다.
         break;
     }
 }
@@ -714,11 +747,10 @@ void Player::StartDash(const Kunai& kunai)
     // 돌진하는 동안은 떨어지지 않으므로, 낙하 속도는 버린다.
     velocityY = 0.0f;
 
-    // 먼 거리일수록 오래 걸리지만, 어느 거리든 0.05~0.2초 안팎으로 끝난다.
+    // 거리와 상관없이 같은 시간에 도착한다 (DashMoveTime이 0이면 바로).
     dashStartX = feetX;
     dashStartY = feetY;
-    const float distance = std::sqrt(toX * toX + toY * toY);
-    dashDuration = std::max(MinDashMoveTime, distance / DashSpeed);
+    dashDuration = DashMoveTime;
 
     // dashTime, dashArrived 초기화는 ChangeState가 한다.
     ChangeState(State::Dash);
@@ -754,7 +786,7 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
 
     // 날아간 시간의 비율 (0 → 1)
     const float moveTime = dashTime - DashStartTime;
-    const float progress = std::min(moveTime / dashDuration, 1.0f);
+    const float progress = dashDuration > 0.0f ? std::min(moveTime / dashDuration, 1.0f) : 1.0f;
     // 처음에 확 튀어 나가고 끝에서만 살짝 느려지게 한다 (ease-out).
     // 1 - (1 - p)^3 은 p=0일 때 기울기가 3이라 출발이 아주 빠르고, p=1에서 기울기가 0이다.
     const float remain = 1.0f - progress;
@@ -772,8 +804,21 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
 
     const float previousX = feetX;
     const float previousY = feetY;
-    // 벽이나 모서리에 걸리면 막힌 축만 멈추고 다른 축으로는 미끄러지듯 계속 간다.
-    MoveBy(wantX - feetX, wantY - feetY);
+    const bool targetIsFree = level &&
+        !level->OverlapsSolid(wantX - bodyHalfWidth, wantY - bodyHeight, wantX + bodyHalfWidth, wantY);
+    if (dashDuration <= 0.0f && targetIsFree)
+    {
+        // 순간이동: 도착 자리가 비어 있으면 사이에 계단·벽이 있어도 바로 거기에 나타난다.
+        // (길을 따라 움직이면 첫 벽에 걸려 멈춘다. 쿠나이는 날아서 거기까지 갔으니 가는 게 맞다)
+        feetX = wantX;
+        feetY = wantY;
+    }
+    else
+    {
+        // 날아가는 돌진, 또는 도착 자리가 벽에 걸릴 때: 길을 따라 움직인다.
+        // 벽이나 모서리에 걸리면 막힌 축만 멈추고 다른 축으로는 미끄러지듯 계속 간다.
+        MoveBy(wantX - feetX, wantY - feetY);
+    }
 
     const int frame = GetDashFrame();
     const bool flying = (frame == 1 || frame == 2);
@@ -793,6 +838,7 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
         kunai.Remove();  // 도착하면 쿠나이 회수
         dashArrived = true;
         canDoubleJump = true;  // 공중에서 도착해도 2단 점프로 이어 갈 수 있다
+        canAirDodge = true;    // 공중 회피도 다시 생긴다
         dashTime = 0.0f;
         impactPending = true;
         dashEffects.OnDashArrive(feetX, feetY);    }
@@ -811,4 +857,86 @@ int Player::GetDashFrame() const
     // 2번(앞으로 벰)과 3번(뒤로 벰)을 번갈아 보여 준다.
     const int swing = static_cast<int>((dashTime - DashStartTime) / DashSwingTime);
     return 1 + swing % 2;
+}
+
+bool Player::TryStartDodge(const Input& input)
+{
+    if (!input.WasPressed(DodgeKey) || dodgeCooldown > 0.0f)
+    {
+        return false;
+    }
+    // 공중에서는 한 번만 쓸 수 있다. 땅에 닿으면 다시 생긴다.
+    const bool onGround = IsOnGround();
+    if (!onGround && !canAirDodge)
+    {
+        return false;
+    }
+    if (!onGround)
+    {
+        canAirDodge = false;
+    }
+
+    // 방향키를 누르고 있으면 그쪽으로, 안 누르면 바라보는 반대쪽(뒤)으로 빠진다.
+    // 뒤로 빠질 때는 적을 계속 보고 있도록 바라보는 방향을 바꾸지 않는다.
+    const bool left = input.IsDown(VK_LEFT) || input.IsDown('A');
+    const bool right = input.IsDown(VK_RIGHT) || input.IsDown('D');
+    if (left != right)
+    {
+        dodgeDirection = left ? -1.0f : 1.0f;
+        facingLeft = left;
+    }
+    else
+    {
+        dodgeDirection = facingLeft ? 1.0f : -1.0f;
+    }
+
+    if (onGround)
+    {
+        dust.Spawn(feetX, feetY, dodgeDirection < 0.0f);
+    }
+    velocityY = 0.0f;  // 회피하는 동안은 떨어지지 않는다 (공중 회피도 수평으로 쭉 빠진다)
+    dodgeStartX = feetX;
+    dodgeGhostTimer = 0.0f;  // 출발 자리에 바로 하나 찍는다
+    perfectDodgeUsed = false;
+    ChangeState(State::Dodge);
+    return true;
+}
+
+void Player::UpdateDodge(float deltaTime)
+{
+    stateTime += deltaTime;
+    const float progress = std::min(stateTime / DodgeTime, 1.0f);
+    // 처음 확 빠지고 끝에서 멈추듯 느려진다 (ease-out). 돌진과 같은 식이다.
+    const float remain = 1.0f - progress;
+    const float eased = 1.0f - remain * remain * remain;
+    const float wantX = dodgeStartX + dodgeDirection * DodgeDistance * eased;
+
+    // 지나간 자리에 일정 간격으로 흰 잔상을 찍는다 (움직이기 전 자리).
+    dodgeGhostTimer -= deltaTime;
+    if (dodgeGhostTimer <= 0.0f)
+    {
+        dodgeGhostTimer += DodgeGhostInterval;
+        dashEffects.SpawnDodgeGhost(feetX, feetY, facingLeft, dashAnimation.GetUvRectOf(DodgeFrame));
+    }
+
+    // 벽에 막히면 그 앞에서 멈춘다.
+    MoveBy(wantX - feetX, 0.0f);
+
+    if (progress >= 1.0f)
+    {
+        // 완벽 회피를 했으면 쿨타임 없이 바로 다시 쓸 수 있다.
+        dodgeCooldown = perfectDodgeUsed ? 0.0f : DodgeCooldownTime;
+        ChangeState(IsOnGround() ? State::Idle : State::Air);
+    }
+}
+
+bool Player::IsInPerfectDodgeWindow() const
+{
+    return state == State::Dodge && !perfectDodgeUsed && stateTime < PerfectDodgeWindow;
+}
+
+void Player::OnPerfectDodge()
+{
+    perfectDodgeUsed = true;
+    dashEffects.OnPerfectDodge(feetX, feetY, facingLeft, dashAnimation.GetUvRectOf(DodgeFrame));
 }

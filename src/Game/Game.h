@@ -52,6 +52,7 @@ private:
     float cameraY = 0.0f;
 
     float hitStopRemaining = 0.0f;
+    float slowMotionRemaining = 0.0f;  // 완벽 회피 슬로모션 남은 시간 (실제 시간)
     float shakeRemaining = 0.0f;
     float shakeX = 0.0f;  // 이번 프레임의 흔들림 (정수 픽셀)
     float shakeY = 0.0f;

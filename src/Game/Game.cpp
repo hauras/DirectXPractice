@@ -17,6 +17,10 @@ namespace
     constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
     // 칼이 적에게 맞았을 때의 멈춤·흔들림·스태미나 숫자는 Game/Combat.cpp에 있다.
 
+    // 완벽 회피 슬로모션: 이 시간(실제 시간) 동안 게임이 이 비율로 느리게 흐른다.
+    constexpr float SlowMotionTime = 0.3f;
+    constexpr float SlowMotionScale = 0.3f;
+
     // 카메라: 캐릭터를 부드럽게 따라간다. 값이 클수록 빨리 따라붙는다.
     constexpr float CameraFollow = 10.0f;
     constexpr float CameraFeetRatio = 0.65f;  // 발이 화면 위에서부터 이 비율 높이에 오게 한다
@@ -33,7 +37,11 @@ bool Game::Initialize(ID3D11Device* device, Audio& audio, float newScreenWidth, 
     screenWidth = newScreenWidth;
     screenHeight = newScreenHeight;
 
-    if (!level.Load(device, GetExecutableDirectory() + L"assets\\levels\\stage1.txt"))
+    // 1스테이지 방 A: 매화 숲 + 바깥 성문. 맵 파일은 배경에 그려진 바닥·계단·성벽에 맞춰 짰다.
+    // (예전 시험용 맵은 assets/levels/stage1.txt에 그대로 남아 있다)
+    const std::wstring folder = GetExecutableDirectory();
+    if (!level.Load(device, folder + L"assets\\levels\\stage1_room_a.txt") ||
+        !level.LoadBackground(device, folder + L"assets\\backgrounds\\stage1\\room-a.png"))
     {
         fputs("[Game] Level load failed.\n", stderr);
         return false;
@@ -78,6 +86,12 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
     screenWidth = newScreenWidth;
     screenHeight = newScreenHeight;
 
+    // F1: 충돌 타일을 배경 위에 겹쳐 보기 (맵이 그림에 맞는지 확인용)
+    if (input.WasPressed(VK_F1))
+    {
+        level.SetShowTiles(!level.IsShowingTiles());
+    }
+
     if (hitStopRemaining > 0.0f)
     {
         // 멈칫하는 동안은 게임 시간을 흘리지 않는다. 화면은 그대로 그린다.
@@ -85,7 +99,14 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
     }
     else
     {
-        UpdateWorld(input, deltaTime);
+        // 슬로모션 중에는 게임 시간을 느리게 흘린다. 남은 시간은 실제 시간으로 줄인다.
+        float worldDelta = deltaTime;
+        if (slowMotionRemaining > 0.0f)
+        {
+            slowMotionRemaining -= deltaTime;
+            worldDelta *= SlowMotionScale;
+        }
+        UpdateWorld(input, worldDelta);
     }
 
     UpdateShake(deltaTime);
@@ -112,9 +133,13 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     // 칼을 먼저 본다: 같은 순간이면 주인공 칼이 이기고, 맞은 적의 할퀴기는 끊긴다.
     Combat::PushEnemiesOutOfPlayer(player, enemies);
     const Combat::HitFeedback attack = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
-    const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies);
+    const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies, stamina);
     hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop});
     shakeRemaining = std::max({shakeRemaining, attack.shake, hurt.shake});
+    if (hurt.perfectDodge)
+    {
+        slowMotionRemaining = SlowMotionTime;
+    }
 
     if (player.ConsumeImpact())
     {

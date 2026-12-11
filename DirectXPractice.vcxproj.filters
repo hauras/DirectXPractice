@@ -217,6 +217,12 @@
     <CopyFileToFolders Include="assets\levels\stage1.txt">
       <Filter>assets</Filter>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_room_a.txt">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\room-a.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\petal.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>

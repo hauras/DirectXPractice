@@ -297,6 +297,13 @@
       <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
       <FileType>Document</FileType>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_room_a.txt">
+      <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
+      <FileType>Document</FileType>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\room-a.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\stage1</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\petal.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>

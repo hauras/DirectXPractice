@@ -1,7 +1,8 @@
 #pragma once
 
+#include "Game/Level.h"  // Level::Overlap
+
 struct ID3D11Device;
-class Level;
 class SpriteRenderer;
 class Texture;
 struct UvRect;
@@ -60,7 +61,8 @@ protected:
     };
     // 스테이지와 부딪히며 (moveX, moveY)만큼 움직인다. 막히면 그 면에 딱 붙여 멈춘다.
     MoveResult MoveBy(float moveX, float moveY);
-    bool OverlapsLevel() const;          // 지금 몸통 상자가 막힌 칸과 겹치는지
+    bool OverlapsLevel() const;          // 지금 몸통 상자가 막힌 곳과 겹치는지
+    Level::Overlap FindLevelOverlap() const;  // 겹친 곳들의 가장자리까지 (level이 있을 때만 부른다)
     bool IsOnGround() const;             // 발이 바닥에 닿아 있고 위로 뛰는 중이 아님
     void ApplyGravity(float deltaTime);  // 공중에 있으면 떨어뜨린다. 바닥·천장에 닿으면 세로 속도를 0으로
 

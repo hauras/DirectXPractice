@@ -24,11 +24,6 @@ namespace
     constexpr float TipDistance = 24.0f;  // 가운데에서 칼끝까지 거리
     constexpr float StickDepth = 6.0f;    // 박힐 때 칼끝이 벽 안으로 들어가는 깊이
     constexpr float SampleStep = 2.0f;    // 칼끝이 지나는 선을 이 간격으로 검사한다
-
-    int TileIndex(float value)
-    {
-        return static_cast<int>(std::floor(value / Level::TileSize));
-    }
 }
 
 bool Kunai::Initialize(ID3D11Device* device)
@@ -156,47 +151,39 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             enemy->AddMark();  // 박힐 때마다 매화 표식이 하나 쌓인다 (최대 3)
             return;
         }
-        if (!level.IsSolidAt(sampleX, sampleY))
+        Level::SolidRect hitRect;
+        if (!level.FindSolidAt(sampleX, sampleY, hitRect))
         {
             previousX = sampleX;
             previousY = sampleY;
             continue;
         }
 
-        // 바로 전 점(빈칸)과 지금 점(막힌 칸)의 칸 번호를 비교해서 어느 면으로 들어갔는지 정한다.
-        const int previousColumn = TileIndex(previousX);
-        const int previousRow = TileIndex(previousY);
-        const int hitColumn = TileIndex(sampleX);
-        const int hitRow = TileIndex(sampleY);
-
-        bool horizontalFace;  // true면 바닥·천장(가로 면), false면 벽(세로 면)
-        if (hitRow != previousRow && hitColumn == previousColumn)
-        {
-            horizontalFace = true;
-        }
-        else if (hitColumn != previousColumn && hitRow == previousRow)
-        {
-            horizontalFace = false;
-        }
-        else
-        {
-            // 모서리를 대각선으로 지남: 세로로만 움직였을 때 막히는지 보고 정한다.
-            horizontalFace = level.IsSolidTile(previousColumn, hitRow);
-        }
+        // 어느 면으로 들어갔는지: 바로 전 점(빈 곳)에서 지금 점까지 가는 동안
+        // 가로선(윗면·아랫면)과 세로선(옆면) 중 "나중에" 넘은 쪽이 들어간 면이다.
+        // (사각형 안에 들어가려면 둘 다 넘어야 하고, 마지막으로 넘은 선이 사각형의 테두리다)
+        const float lineX = directionX > 0.0f ? hitRect.left : hitRect.right;
+        const float lineY = directionY > 0.0f ? hitRect.top : hitRect.bottom;
+        const bool outsideX = directionX > 0.0f ? previousX < hitRect.left : previousX >= hitRect.right;
+        const bool outsideY = directionY > 0.0f ? previousY < hitRect.top : previousY >= hitRect.bottom;
+        // 전 점에서 그 선까지 걸리는 거리 비율. 이미 선 안쪽이었으면 그 선은 이번에 넘은 게 아니다.
+        const float crossX = outsideX && directionX != 0.0f ? (lineX - previousX) / directionX : -1.0f;
+        const float crossY = outsideY && directionY != 0.0f ? (lineY - previousY) / directionY : -1.0f;
+        const bool horizontalFace = crossY >= crossX;  // true면 바닥·천장(가로 면), false면 벽(세로 면)
 
         if (horizontalFace)
         {
             normalX = 0.0f;
             normalY = directionY > 0.0f ? -1.0f : 1.0f;
-            // 위에서 떨어지면 그 칸의 윗변, 아래에서 올라가면 아랫변이 면이다.
-            surfaceY = static_cast<float>(directionY > 0.0f ? hitRow : hitRow + 1) * Level::TileSize;
+            // 위에서 떨어지면 그 사각형의 윗면, 아래에서 올라가면 아랫면이다.
+            surfaceY = lineY;
             surfaceX = previousX + directionX * ((surfaceY - previousY) / directionY);
         }
         else
         {
             normalX = directionX > 0.0f ? -1.0f : 1.0f;
             normalY = 0.0f;
-            surfaceX = static_cast<float>(directionX > 0.0f ? hitColumn : hitColumn + 1) * Level::TileSize;
+            surfaceX = lineX;
             surfaceY = previousY + directionY * ((surfaceX - previousX) / directionX);
         }
 
