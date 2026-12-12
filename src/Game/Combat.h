@@ -1,5 +1,5 @@
 #pragma once
-#include "Game/Enemy.h"  // EnemyList
+#include "Game/Enemies/Enemy.h"  // EnemyList
 
 class Kunai;
 class Player;

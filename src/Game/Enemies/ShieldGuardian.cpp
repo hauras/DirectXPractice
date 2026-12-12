@@ -1,4 +1,4 @@
-﻿#include "Game/ShieldGuardian.h"
+﻿#include "Game/Enemies/ShieldGuardian.h"
 #include <algorithm>
 
 namespace
@@ -7,10 +7,10 @@ namespace
     EnemyStats MakeGuardianStats()
     {
         EnemyStats stats;
-        stats.sizeScale = 1.5f;       // 탱커: 주인공보다 확실히 크게 (키 약 113px. 방 B 1층 높이 300px 안)
+        stats.sizeScale = 1.5f;       // 탱커라 주인공보다 확실히 크게
         stats.maxHealth = 60;         // 졸개(30)의 두 배
         stats.walkSpeed = 45.0f;      // 무거운 갑옷이라 졸개(60)보다 느리다
-        stats.bodyHalfWidth = 34.0f;  // 방패 앞면까지 넓다 (그림에서 방패 끝이 발에서 약 45px)
+        stats.bodyHalfWidth = 34.0f;  // 방패 앞면까지
         stats.bodyHeight = 100.0f;
         stats.markForward = 0.0f;     // 똑바로 서 있어서 표식은 발 바로 위
         stats.markHeight = 150.0f;    // 투구 장식 끝(약 116)보다 위

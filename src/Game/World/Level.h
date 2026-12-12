@@ -8,7 +8,7 @@ class SpriteRenderer;
 
 // 스테이지. 텍스트 파일에서 두 가지로 막힌 곳(바닥, 벽, 발판, 천장)을 정한다.
 // 1) 타일 줄: 한 글자가 32px 한 칸이다. 줄 수 × 글자 수가 스테이지 크기다.
-//    '#' 막힌 칸   '.' 빈칸   'P' 시작 위치(이 칸의 바닥에 발을 둔다)   'E' 졸개 'G' 방패 무사 자리(여러 개 가능)
+//    '#' 막힌 칸   '.' 빈칸   'P' 시작 위치(이 칸의 바닥에 발을 둔다)   'E' 졸개 'G' 방패 무사 'C' 까마귀 자리(여러 개 가능)
 // 2) 사각형 줄: "rect 왼쪽 위 오른쪽 아래" (픽셀). 그려진 배경에 맞춰 픽셀 단위로 정확히 막을 때 쓴다.
 //    예) rect 0 555 2176 736  → 위쪽 면(발이 닿는 높이)이 555인 바닥
 // 3) 배경 줄: "background 경로" (실행 파일 폴더 기준). 방마다 그림이 다르다.
@@ -72,12 +72,12 @@ public:
     float GetStartX() const { return startX; }
     float GetStartY() const { return startY; }
 
-    // 적이 처음 서 있을 발 위치. 맵의 적 칸마다 하나. kind = 그 칸의 글자 (E 졸개, G 방패 무사)
+    // 적이 처음 서 있을 발 위치. 맵의 적 칸마다 하나. kind = 그 칸의 글자 (E 졸개, G 방패 무사, C 까마귀)
     struct SpawnPoint
     {
         float x = 0.0f;
         float y = 0.0f;
-        char kind = 'E';  // 그 칸의 글자: E 졸개, G 방패 무사
+        char kind = 'E';  // 그 칸의 글자: E 졸개, G 방패 무사, C 까마귀
     };
     const std::vector<SpawnPoint>& GetEnemySpawns() const { return enemySpawns; }
 

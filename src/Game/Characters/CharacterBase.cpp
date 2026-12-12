@@ -1,10 +1,10 @@
-#include "Game/CharacterBase.h"
+#include "Game/Characters/CharacterBase.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "Core/Paths.h"
-#include "Game/Level.h"
+#include "Game/World/Level.h"
 #include "Graphics/SpriteRenderer.h"
 #include "Graphics/Texture.h"
 
@@ -13,7 +13,7 @@ namespace
     constexpr float MoveSubstep = 8.0f;      // 한 번에 이보다 많이 움직이면 나눠서 움직인다 (벽 뚫기 방지)
     constexpr float Gravity = 2000.0f;       // 초당 속도 증가량 (픽셀/초²)
     constexpr float MaxFallSpeed = 1200.0f;  // 너무 빨라지지 않게 막는 최대 낙하 속도
-    constexpr float MaxStepUp = 34.0f;       // 걸어서 그냥 올라서는 턱 높이 (마당 계단 19·20·32px). 이보다 높으면 뛰어야 한다
+    constexpr float MaxStepUp = 34.0f;       // 걸어서 올라서는 턱 높이. 이보다 높으면 뛰어야 한다
 }
 
 bool CharacterBase::LoadSprite(Texture& texture, ID3D11Device* device, const wchar_t* fileName)

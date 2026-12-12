@@ -1,7 +1,7 @@
 #pragma once
 #include <d3d11.h>
 #include <memory>
-#include "Game/Enemy.h"  // EnemyList
+#include "Game/Enemies/Enemy.h"  // EnemyList
 #include "Graphics/SpriteRenderer.h"  // SpriteTint (궤적 모양에 쓴다)
 #include "Graphics/Texture.h"
 
@@ -17,15 +17,14 @@ enum class KunaiKind
 };
 constexpr int KunaiKindCount = 3;  // 종류 수 (KunaiSelector 칸 수)
 
-// 종류마다 다른 정보. 새 종류를 만들면 여기(GetKunaiInfo 표)에도 한 줄 추가한다.
+// 종류마다 다른 정보 (GetKunaiInfo 표)
 struct KunaiInfo
 {
     float cost;  // 던질 때 쓰는 스태미나 (기본은 0)
 };
 const KunaiInfo& GetKunaiInfo(KunaiKind kind);
 
-// 쿠나이 그림은 한 번만 불러 두고 모든 쿠나이가 가리킨다 (EnemyResources와 같은 방식).
-// 쿠나이는 던질 때마다 새로 만들어지므로, 그림을 쿠나이 안에 두면 던질 때마다 PNG를 다시 읽게 된다.
+// 쿠나이 그림. 쿠나이는 던질 때마다 새로 만들므로 그림은 한 번만 불러 두고 가리킨다.
 struct KunaiResources
 {
     Texture normal;
@@ -37,37 +36,33 @@ struct KunaiResources
     bool Load(ID3D11Device* device);
 };
 
-// 날아가다가 스테이지의 막힌 곳(벽, 천장, 바닥, 발판)에 닿으면 그 자리에 박힌다.
-// 적의 몸에 먼저 닿으면 적에게 박혀서 적을 따라 움직인다.
-// 종류마다 다른 순간(적에 박힐 때, 박혀 있는 동안, 그림)만 자식 클래스가 덮어쓴다.
+// 날아가다 벽·바닥에 닿으면 박히고, 적에 닿으면 적에게 박혀 따라 움직인다.
+// 종류마다 다른 순간(적에 박힐 때, 박혀 있는 동안, 그림)만 자식이 덮어쓴다.
 class Kunai
 {
 public:
     explicit Kunai(const KunaiResources& resources) : resources(resources) {}
-    virtual ~Kunai() = default;  // 부모 포인터(unique_ptr<Kunai>)로 지워도 자식 소멸자까지 불리게
+    virtual ~Kunai() = default;
 
     Kunai(const Kunai&) = delete;
     Kunai& operator=(const Kunai&) = delete;
 
-    // (startX, startY)에서 (directionX, directionY) 방향으로 던진다.
-    // 방향은 길이와 상관없이 방향만 쓴다.
+    // (startX, startY)에서 (directionX, directionY) 쪽으로 던진다. 방향 길이는 상관없다.
     void Throw(float startX, float startY, float directionX, float directionY);
 
-    // 쿠나이를 화면에서 없앤다. 돌진으로 회수할 때, 폭화가 터질 때 쓴다.
+    // 돌진으로 회수할 때, 폭화가 터질 때
     void Remove();
 
     // 날아가던 쿠나이를 그 자리에 멈춘다. 돌진을 누른 순간 부른다.
     void Stop();
 
-    // 날아가다 먼저 닿은 적에게 박히고, 그 적에게 표식을 쌓으므로 적을 바꿀 수 있게 받는다.
     void Update(float deltaTime, const Level& level, EnemyList& enemies);
 
-    // 적이 사라지기 직전에 부른다. 그 적에게 박혀 있었으면 쿠나이도 없앤다 (사라진 적을 가리키지 않게).
+    // 적이 사라지기 직전에 부른다. 그 적에게 박혀 있었으면 쿠나이도 없앤다.
     void ForgetEnemy(const Enemy* enemy);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
-    // 터지는 쿠나이만 덮어쓴다. 방금 터졌으면 터진 자리를 담고 true를 한 번만 돌려준다.
-    // Combat이 주변 적에게 피해를 준다. 기본 쿠나이는 안 터진다.
+    // 방금 터졌으면 터진 자리를 담고 한 번만 true (Combat이 주변 적에게 피해를 준다)
     virtual bool ConsumeExplosion(float& /*outX*/, float& /*outY*/) { return false; }
 
     // 날고 있거나 박혀 있으면 true. 돌진은 이때만 쓸 수 있다.
@@ -78,8 +73,7 @@ public:
     float GetX() const { return x; }
     float GetY() const { return y; }
 
-    // 박힌 면. 벽면에 박혔으면 그 면이 바라보는 쪽(바깥쪽) 방향이다.
-    // 바닥 윗면이면 (0, -1), 왼쪽을 보는 벽면이면 (-1, 0). 공중에서 멈췄으면 (0, 0).
+    // 박힌 면의 바깥 방향. 바닥 윗면 (0, -1), 왼쪽을 보는 벽 (-1, 0), 공중 (0, 0)
     float GetSurfaceNormalX() const { return normalX; }
     float GetSurfaceNormalY() const { return normalY; }
     // 칼끝이 면에 닿은 점 (면 위의 점)
@@ -88,12 +82,9 @@ public:
 
     // 적에게 박혀 그 적을 따라 움직이는 중이면 true. 돌진은 그 적 앞으로 간다.
     bool IsStuckInEnemy() const { return state == State::StuckEnemy; }
-    // 박힌 적. 적에게 박혀 있지 않으면 nullptr.
     const Enemy* GetStuckEnemy() const { return stuckEnemy; }
 
 protected:
-    // 자식이 덮어쓰는 순간들
-
     // 적 몸에 닿는 순간. true면 박히고, false면 박히지 않고 계속 날아간다 (관통).
     // (hitX, hitY) = 칼끝이 닿은 점. 기본은 표식 1개를 쌓고 박힌다.
     virtual bool OnHitEnemy(Enemy& enemy, float /*hitX*/, float /*hitY*/)
@@ -101,10 +92,10 @@ protected:
         enemy.AddMark();
         return true;
     }
-    // 방패(방패 무사)를 무시하는지. 보통 쿠나이는 앞에서 던지면 방패에 튕겨 사라진다.
+    // 방패를 무시하는지. 보통 쿠나이는 앞에서 던지면 방패에 튕겨 사라진다.
     virtual bool PassesShield() const { return false; }
     virtual void UpdateStuck(float /*deltaTime*/) {}            // 벽이나 적에 박혀 있는 동안 매 프레임
-    virtual const Texture& GetSprite() const { return resources.normal; }  // 쿠나이 그림
+    virtual const Texture& GetSprite() const { return resources.normal; }
 
     // 날아갈 때 뒤에 늘어나는 궤적의 모양. 관통은 더 길고 하얗다.
     struct TrailStyle
@@ -120,7 +111,7 @@ protected:
     virtual void UpdateEffects(float /*deltaTime*/) {}
     virtual void DrawEffects(SpriteRenderer& /*spriteRenderer*/) const {}
 
-    float GetRotation() const { return rotation; }  // 날아가는 방향 (이펙트를 같은 쪽으로 돌릴 때)
+    float GetRotation() const { return rotation; }
 
     const KunaiResources& resources;
     float launchX = 0.0f;  // 던진 자리. 폭화가 적을 밀어낼 방향에 쓴다
@@ -159,5 +150,5 @@ private:
     float stickOffsetY = 0.0f;
 };
 
-// 종류에 맞는 쿠나이를 만든다. 새 종류가 생기면 여기에 한 줄 추가한다.
+// 종류에 맞는 쿠나이를 만든다
 std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources);

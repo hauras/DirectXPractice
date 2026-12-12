@@ -1,10 +1,10 @@
-#include "Game/DashEffects.h"
+#include "Game/Effects/DashEffects.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "Core/Paths.h"
-#include "Game/CharacterBase.h"
+#include "Game/Characters/CharacterBase.h"
 
 namespace
 {

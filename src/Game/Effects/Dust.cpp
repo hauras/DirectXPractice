@@ -1,4 +1,4 @@
-#include "Game/Dust.h"
+#include "Game/Effects/Dust.h"
 
 #include <cmath>
 #include <cstdio>

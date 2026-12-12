@@ -1,5 +1,5 @@
 ﻿#pragma once
-#include "Game/Enemy.h"
+#include "Game/Enemies/Enemy.h"
 
 // 방패 무사. 졸개(Enemy)를 물려받아 수치·그림을 바꾸고, 방패만 더한다.
 //

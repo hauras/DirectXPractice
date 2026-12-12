@@ -1,7 +1,7 @@
-﻿#include "Game/PiercingKunai.h"
+﻿#include "Game/Kunai/PiercingKunai.h"
 #include <algorithm>
 #include <cmath>
-#include "Game/Enemy.h"
+#include "Game/Enemies/Enemy.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace

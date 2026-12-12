@@ -1,21 +1,21 @@
-#include "Game/Kunai.h"
+#include "Game/Kunai/Kunai.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 #include "Core/Paths.h"
-#include "Game/Enemy.h"
-#include "Game/ExplosiveKunai.h"  // CreateKunai가 자식을 만든다 (부모 헤더는 자식을 모른다)
-#include "Game/Level.h"
-#include "Game/PiercingKunai.h"
+#include "Game/Enemies/Enemy.h"
+#include "Game/Kunai/ExplosiveKunai.h"  // CreateKunai가 자식을 만든다 (부모 헤더는 자식을 모른다)
+#include "Game/World/Level.h"
+#include "Game/Kunai/PiercingKunai.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
 {
     constexpr float Speed = 1400.0f;  // 초당 이동 픽셀
 
-    // 스프라이트 규격: 48x16, 오른쪽을 향함, 기준점은 가운데 (PLAN.md "게임용 스프라이트 규격")
+    // 스프라이트 규격: 48x16, 오른쪽을 향함, 기준점은 가운데
     constexpr float SpriteWidth = 48.0f;
     constexpr float SpriteHeight = 16.0f;
     constexpr float TrailLife = 0.06f;

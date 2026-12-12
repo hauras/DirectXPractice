@@ -1,6 +1,6 @@
 #pragma once
 #include <d3d11.h>
-#include "Game/Kunai.h"  // KunaiKind, KunaiResources
+#include "Game/Kunai/Kunai.h"  // KunaiKind, KunaiResources
 #include "Graphics/Texture.h"
 
 class SpriteRenderer;

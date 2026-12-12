@@ -13,6 +13,24 @@
     <Filter Include="src\Game">
       <UniqueIdentifier>{8E2B6F91-3C4D-4A7E-B5F0-6D1C9A3E2B48}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\Game\Characters">
+      <UniqueIdentifier>{D860F9F0-1D2F-4822-A4AB-1E339A763997}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\Enemies">
+      <UniqueIdentifier>{C4773C1B-DAA2-4B8D-AB20-C5BECF1D9A05}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\Kunai">
+      <UniqueIdentifier>{746105CF-3DA0-4153-8BA2-3C58D95CC25A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\Effects">
+      <UniqueIdentifier>{276BDAFD-0797-4292-8F0E-4B872054F501}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\UI">
+      <UniqueIdentifier>{6DB1A7E3-E850-4C86-B26A-A290ECFBD296}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\World">
+      <UniqueIdentifier>{66FE2B1E-0C74-4914-A567-174A41CD58C7}</UniqueIdentifier>
+    </Filter>
     <Filter Include="shaders">
       <UniqueIdentifier>{C3F8A2D7-1E6B-4F9C-8A05-7B2E4D6C1F39}</UniqueIdentifier>
     </Filter>
@@ -24,14 +42,14 @@
     <ClCompile Include="src\main.cpp">
       <Filter>src</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\CharacterBase.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Characters\CharacterBase.cpp">
+      <Filter>src\Game\Characters</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\DashEffects.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Effects\DashEffects.cpp">
+      <Filter>src\Game\Effects</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\Dust.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Effects\Dust.cpp">
+      <Filter>src\Game\Effects</Filter>
     </ClCompile>
     <ClCompile Include="src\Core\Audio.cpp">
       <Filter>src\Core</Filter>
@@ -39,38 +57,38 @@
     <ClCompile Include="src\Game\Combat.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\Enemy.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Enemies\Enemy.cpp">
+      <Filter>src\Game\Enemies</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\ShieldGuardian.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Enemies\ShieldGuardian.cpp">
+      <Filter>src\Game\Enemies</Filter>
     </ClCompile>
     <ClCompile Include="src\Game\Game.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\PlumBurst.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Effects\PlumBurst.cpp">
+      <Filter>src\Game\Effects</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\StaminaBar.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\UI\StaminaBar.cpp">
+      <Filter>src\Game\UI</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\Level.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\World\Level.cpp">
+      <Filter>src\Game\World</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\Kunai.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Kunai\Kunai.cpp">
+      <Filter>src\Game\Kunai</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\ExplosiveKunai.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Kunai\ExplosiveKunai.cpp">
+      <Filter>src\Game\Kunai</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\KunaiSelector.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\UI\KunaiSelector.cpp">
+      <Filter>src\Game\UI</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\PiercingKunai.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Kunai\PiercingKunai.cpp">
+      <Filter>src\Game\Kunai</Filter>
     </ClCompile>
-    <ClCompile Include="src\Game\Player.cpp">
-      <Filter>src\Game</Filter>
+    <ClCompile Include="src\Game\Characters\Player.cpp">
+      <Filter>src\Game\Characters</Filter>
     </ClCompile>
     <ClCompile Include="src\Graphics\Renderer.cpp">
       <Filter>src\Graphics</Filter>
@@ -92,50 +110,50 @@
     <ClInclude Include="src\Core\Paths.h">
       <Filter>src\Core</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\CharacterBase.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Characters\CharacterBase.h">
+      <Filter>src\Game\Characters</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\DashEffects.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Effects\DashEffects.h">
+      <Filter>src\Game\Effects</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\Dust.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Effects\Dust.h">
+      <Filter>src\Game\Effects</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Combat.h">
       <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\Enemy.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Enemies\Enemy.h">
+      <Filter>src\Game\Enemies</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\ShieldGuardian.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Enemies\ShieldGuardian.h">
+      <Filter>src\Game\Enemies</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Game.h">
       <Filter>src\Game</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\PlumBurst.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Effects\PlumBurst.h">
+      <Filter>src\Game\Effects</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\StaminaBar.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\UI\StaminaBar.h">
+      <Filter>src\Game\UI</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\Kunai.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Kunai\Kunai.h">
+      <Filter>src\Game\Kunai</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\ExplosiveKunai.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Kunai\ExplosiveKunai.h">
+      <Filter>src\Game\Kunai</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\KunaiSelector.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\UI\KunaiSelector.h">
+      <Filter>src\Game\UI</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\PiercingKunai.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Kunai\PiercingKunai.h">
+      <Filter>src\Game\Kunai</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\Player.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\Characters\Player.h">
+      <Filter>src\Game\Characters</Filter>
     </ClInclude>
-    <ClInclude Include="src\Game\Level.h">
-      <Filter>src\Game</Filter>
+    <ClInclude Include="src\Game\World\Level.h">
+      <Filter>src\Game\World</Filter>
     </ClInclude>
     <ClInclude Include="src\Graphics\GraphicsLog.h">
       <Filter>src\Graphics</Filter>
@@ -311,6 +329,18 @@
       <Filter>assets</Filter>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_block.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_crow_fly.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_crow_dive.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_crow_hurt.png">
+      <Filter>assets</Filter>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_crow_dissolve.png">
       <Filter>assets</Filter>
     </CopyFileToFolders>
   </ItemGroup>
