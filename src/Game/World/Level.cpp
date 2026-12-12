@@ -1,4 +1,4 @@
-#include "Game/Level.h"
+#include "Game/World/Level.h"
 
 #include <algorithm>
 #include <cmath>
@@ -137,14 +137,14 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
         }
     }
 
-    // 적 자리 'E'(졸개)·'G'(방패 무사): 시작 위치처럼 그 칸의 가운데 아래(바닥)에 발을 둔다. 여러 개 둘 수 있다.
+    // 적 자리 'E'(졸개)·'G'(방패 무사)·'C'(까마귀): 시작 위치처럼 그 칸의 가운데 아래(바닥)에 발을 둔다. 여러 개 둘 수 있다.
     enemySpawns.clear();
     for (int row = 0; row < rows; ++row)
     {
         for (int column = 0; column < static_cast<int>(tiles[row].size()); ++column)
         {
             const char cell = tiles[row][column];
-            if (cell == 'E' || cell == 'G')
+            if (cell == 'E' || cell == 'G' || cell == 'C')
             {
                 enemySpawns.push_back({(static_cast<float>(column) + 0.5f) * TileSize,
                                        static_cast<float>(row + 1) * TileSize, cell});

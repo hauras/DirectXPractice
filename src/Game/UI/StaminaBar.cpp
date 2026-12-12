@@ -1,4 +1,4 @@
-#include "Game/StaminaBar.h"
+#include "Game/UI/StaminaBar.h"
 #include <algorithm>
 #include <cmath>
 #include "Core/Paths.h"

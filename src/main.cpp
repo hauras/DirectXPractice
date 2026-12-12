@@ -247,7 +247,7 @@ int main()
     }
 
     // 효과음. 소리 장치가 없어도 게임은 계속한다 (소리만 안 난다).
-    // Game이 이걸 가리키므로 Game보다 먼저 만든다 (나중에 없어진다).
+    // Game이 이걸 가리키므로 Game보다 먼저 만든다 (그래서 Game보다 나중에 지워진다).
     Audio audio;
     audio.Initialize();
 

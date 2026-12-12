@@ -3,7 +3,7 @@
 #include <memory>
 #include <vector>
 #include "Core/Audio.h"
-#include "Game/CharacterBase.h"
+#include "Game/Characters/CharacterBase.h"
 #include "Graphics/SpriteAnimation.h"
 #include "Graphics/Texture.h"
 
@@ -18,17 +18,17 @@ struct EnemySprites
     Texture dissolve;  // 쓰러질 때 먹물로 흩어지는 4칸
     Texture block;     // 방패로 막는 4칸 (방패 무사만)
     int hurtFrames = 0;
-    bool facesLeft = false;  // 그림이 처음부터 왼쪽을 보고 그려졌으면 true (그릴 때 뒤집기를 거꾸로 한다)
+    bool facesLeft = false;  // 그림이 왼쪽을 보고 그려졌으면 true
 };
 
-// 같은 종류의 적이 함께 쓰는 그림과 소리. 한 번만 불러 두고 모든 적이 가리킨다.
-// (적마다 따로 불러오면 적 수만큼 같은 그림·소리가 메모리에 쌓인다.)
+// 적들이 함께 쓰는 그림과 소리. 한 번만 불러 두고 모든 적이 가리킨다.
 struct EnemyResources
 {
     bool Load(ID3D11Device* device, Audio& audio);  // 실패하면 false. audio는 가리키기만 한다
 
     EnemySprites grunt;     // 졸개 (먹물 그림자 요괴)
     EnemySprites guardian;  // 방패 무사
+    EnemySprites crow;      // 먹 까마귀
     Texture ringTexture;      // 예고 원 (fx_ring.png, 흰 고리. 빨갛게 칠해 쓴다)
     Texture markTexture;
     Audio* audio = nullptr;
@@ -40,7 +40,7 @@ struct EnemyResources
 // 적 종류마다 다른 수치. 거리·크기는 그림 기준이고 쓸 때 Scale × sizeScale을 곱한다.
 struct EnemyStats
 {
-    float sizeScale = 1.0f;         // 주인공 배율(Scale)에 더 곱하는 크기. 1.3이면 30% 크게 그리고, 몸·공격 상자도 같이 커진다
+    float sizeScale = 1.0f;         // Scale에 더 곱하는 크기. 몸·공격 상자도 같이 커진다
     int maxHealth = 30;
     float walkSpeed = 60.0f;        // 순찰 속도 (픽셀/초)
     float bodyHalfWidth = 18.0f;    // 충돌 몸통 (그림 기준)
@@ -64,7 +64,7 @@ struct EnemyStats
 
 // 먹물 그림자 요괴(졸개). 발판 위를 좌우로 순찰한다.
 // 벽에 막히거나 발 앞이 낭떠러지면 뒤돈다.
-// 다른 적(방패 무사 등)은 이 클래스를 물려받아 수치·그림을 바꾸고, 필요한 순간만 덮어쓴다.
+// 다른 적은 이 클래스를 물려받아 수치·그림을 바꾸고, 필요한 부분만 덮어쓴다.
 class Enemy : public CharacterBase
 {
 public:
@@ -73,7 +73,7 @@ public:
         : Enemy(resources, resources.grunt, EnemyStats{})
     {
     }
-    // 자식이 ShieldGuardian*을 Enemy* 목록(unique_ptr<Enemy>)에 넣어 지우므로 virtual이어야 한다.
+    // 자식을 Enemy* 목록(unique_ptr<Enemy>)에서 지우므로 virtual
     virtual ~Enemy() = default;
 
     // targetX/Y = 주인공 발. 가까이 앞에 있으면 공격을 시작한다.
@@ -111,16 +111,14 @@ public:
 
     bool Overlaps(float left, float top, float right, float bottom) const;
     void PushOutOf(float left, float top, float right, float bottom);
-    // 칼에 맞았다. hit = 몇 타인지 (0, 1, 2). attackerX = 때린 쪽 발 x (그 반대쪽으로 밀려난다)
-    // 흰색으로 번쩍이고, 피격음을 내고, 잠깐 멈칫하며 밀려난다. 3타는 크게 밀린다.
-    // 평타(1·2·3타 아무거나)에 맞으면 쌓인 매화 표식이 터진다. 터진 표식 수(0~3)를 돌려준다.
-    // 터지는 빛(PlumBurst)·멈칫·흔들림은 Combat이 이 수를 보고 건다.
+    // 칼에 맞았다. hit = 몇 타인지 (0~2), attackerX = 때린 쪽 발 x (반대쪽으로 밀려난다).
+    // 쌓인 매화 표식이 터진다. 터진 수(0~3)를 돌려준다 (빛·멈칫·흔들림은 Combat이 건다).
     int TakeHit(int hit, float attackerX);
 
     bool IsDead() const { return health <=0; }
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
-    // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 터뜨리지 않는다 (표식은 평타로만 터진다).
+    // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 평타로만 터지므로 그대로 둔다.
     void TakeDamage(int damage, float attackerX);
 
 protected:
@@ -142,6 +140,19 @@ protected:
     void Stagger(float time, float knockback, float attackerX);
     // 자식이 특별한 그림(방패 무사의 막기 등)을 그리고 싶으면 true를 돌려주고 그림·칸을 채운다.
     virtual bool GetOverrideFrame(const Texture*& /*texture*/, UvRect& /*uv*/) const { return false; }
+
+    // 움직임 바꾸기. 기본은 순찰·할퀴기 (졸개·방패 무사)
+    virtual void UpdateBehavior(float deltaTime, float targetX, float targetY);
+    virtual bool UsesGravity() const { return true; }  // 나는 적은 false로 덮어쓴다
+
+    // 자식이 상태를 직접 돌릴 때 쓰는 도구 (state 같은 변수는 private라 자식이 못 만진다)
+    void ChangeState(State newState) { state = newState; stateTime = 0.0f; }
+    float GetStateTime() const { return stateTime; }
+    bool IsAttackReady() const { return attackCooldown <= 0.0f; }
+    void StartAttackCooldown() { attackCooldown = stats.attackCooldown; }
+    void SetAttackBox(const AttackBox& box) { pendingAttackBox = box; attackBoxPending = true; }
+    void AnimateWalk(float deltaTime) { walkAnimation.Update(deltaTime); }  // 걷기(날기) 그림 넘기기
+
     void PlaySound(Audio::SoundId sound, float volume) const;
 
     const EnemyResources& resources;
@@ -151,7 +162,7 @@ protected:
 private:
     void UpdateMarks(float deltaTime);  // 표식 남은 시간 줄이기, 맥박 시계 돌리기
 
-    SpriteAnimation walkAnimation{4, 0.15f};  // 주인공 달리기(0.08)보다 느릿하게
+    SpriteAnimation walkAnimation{4, 0.15f};
 
     int markCount = 0; // 표식 수
     float markTime = 0.0f;  // 표식이 사라지기까지 남은 시간 (초)
@@ -180,8 +191,7 @@ private:
     bool attackBoxPending = false;
     AttackBox pendingAttackBox;
 
-    void ReactToHit(int hit, float attackerX);  // 흰 번쩍·피격음·멈칫·밀림·공격 끊기 (맞으면 늘 하는 것)
+    void ReactToHit(int hit, float attackerX);  // 흰 번쩍·피격음·멈칫·밀림 (맞으면 늘 하는 것)
 };
-// 스테이지에 있는 적 전부. 적은 복사할 수 없는 그림 참조를 갖고 있고, 쿠나이가 적을 가리키므로
-// 목록이 커져도 주소가 바뀌지 않게 unique_ptr로 하나씩 따로 만든다.
+// 스테이지의 적 전부. 쿠나이가 적을 가리키므로 주소가 바뀌지 않게 unique_ptr로 둔다.
 using EnemyList = std::vector<std::unique_ptr<Enemy>>;

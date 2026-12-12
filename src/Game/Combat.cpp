@@ -1,9 +1,9 @@
 #include "Game/Combat.h"
 #include <algorithm>
-#include "Game/Kunai.h"
-#include "Game/Player.h"
-#include "Game/PlumBurst.h"
-#include "Game/StaminaBar.h"
+#include "Game/Kunai/Kunai.h"
+#include "Game/Characters/Player.h"
+#include "Game/Effects/PlumBurst.h"
+#include "Game/UI/StaminaBar.h"
 
 namespace
 {

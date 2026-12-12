@@ -1,5 +1,5 @@
-#include "Game/ExplosiveKunai.h"
-#include "Game/Enemy.h"
+#include "Game/Kunai/ExplosiveKunai.h"
+#include "Game/Enemies/Enemy.h"
 
 namespace
 {

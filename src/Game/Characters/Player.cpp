@@ -1,110 +1,93 @@
-#include "Game/Player.h"
+#include "Game/Characters/Player.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include "Core/Input.h"
 #include "Core/Paths.h"
-#include "Game/Enemy.h"
-#include "Game/Kunai.h"
-#include "Game/Level.h"
-#include "Game/StaminaBar.h"
+#include "Game/Enemies/Enemy.h"
+#include "Game/Kunai/Kunai.h"
+#include "Game/World/Level.h"
+#include "Game/UI/StaminaBar.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
 {
-    constexpr float MoveSpeed = 400.0f;  // 초당 이동 픽셀. 앞으로 숙인 새 달리기에 맞춰 240에서 올렸다
-    constexpr int DashKey = 'R';         // 돌진 키
-    constexpr int JumpKey = VK_SPACE;    // 점프 키
+    constexpr float MoveSpeed = 400.0f;  // 픽셀/초
+    constexpr int DashKey = 'R';
+    constexpr int JumpKey = VK_SPACE;
 
-    // 점프 (PLAN.md "5. 점프·공중")
-    constexpr float JumpSpeed = 800.0f;       // 뛰어오르는 순간의 위 속도. 높이 = 속도² / (2 × 중력) ≈ 160px
-    constexpr float JumpSquatTime = 0.05f;    // 1번 칸(웅크림). 이 시간이 지나야 뛰어오른다
-    constexpr float TakeoffShowTime = 0.08f;  // 뛰어오른 직후 2번 칸(박차고 오름)을 보여 주는 시간
-    constexpr float PeakSpeedBand = 180.0f;   // 위아래 속도가 이보다 작으면 꼭대기(4번 칸)로 본다
+    // 점프
+    constexpr float JumpSpeed = 800.0f;       // 높이 = 속도² / (2 × 중력) ≈ 160px
+    constexpr float JumpSquatTime = 0.05f;    // 1번 칸(웅크림)이 지나야 뛰어오른다
+    constexpr float TakeoffShowTime = 0.08f;  // 2번 칸(박차고 오름)
+    constexpr float PeakSpeedBand = 180.0f;   // 위아래 속도가 이보다 작으면 꼭대기(4번 칸)
     constexpr float LandTime = 0.08f;         // 6번 칸(착지)
-    constexpr float DoubleJumpSpeed = 670.0f; // 2단 점프 위 속도. 첫 점프(800)보다 약해서 높이 약 70%
-    constexpr float DoubleJumpTime = 0.3f;    // 한 바퀴 그림 6칸 × 0.05초
-    // 던지기 4번 칸(팔을 쭉 뻗은 칸)에서 쿠나이가 나오는 손 위치 (발 기준). PLAN.md "3. 던지기"
-    constexpr float S = CharacterBase::Scale;  // 그림에 맞춘 거리는 그릴 때 배율(Scale)을 곱한다 (아래 "* S")
-    constexpr float HandOffsetX = 60.0f * S; // 바라보는 쪽으로
-    constexpr float HandOffsetY = -66.0f * S; // 위로
+    constexpr float DoubleJumpSpeed = 670.0f; // 높이 약 112px (첫 점프의 70%)
+    constexpr float DoubleJumpTime = 0.3f;    // 6칸 × 0.05초
 
-    // 던지기 시트에서 쿠나이를 놓는 칸 (0부터 센다. 그림의 4번 칸)
-    constexpr int ThrowReleaseFrame = 3;
+    constexpr float S = CharacterBase::Scale;  // 그림 기준 거리에 곱하는 배율
+    // 쿠나이가 나오는 손 위치 (발 기준, 던지기 4번 칸)
+    constexpr float HandOffsetX = 60.0f * S;
+    constexpr float HandOffsetY = -66.0f * S;
+    constexpr int ThrowReleaseFrame = 3;  // 쿠나이를 놓는 칸 (0부터)
 
-    // 돌진 (PLAN.md "4. 돌진 베기")
-    // 순간이동: 잠깐 웅크렸다가 한 프레임 만에 목표에 나타난다. 빈 길은 잔상과 빛줄기가 채운다.
-    // (참고 GIF assets/concept/plum-dash-no-final-slash.gif: 약 570px를 0.1초에)
-    // 날아가는 시간. 0이면 웅크린 다음 한 프레임 만에 도착한다 (순간이동). 지나간 길에는 잔상·꽃잎·빛줄기가 남는다.
-    // 예전처럼 보이게 날아가려면 0.08 정도를 넣는다.
-    constexpr float DashMoveTime = 0.0f;
-    constexpr float DashStartTime = 0.05f;    // 1번 칸(출발). 이 동안은 제자리에서 웅크린다
-    constexpr float DashSwingTime = 0.05f;    // 2·3번 칸을 번갈아 보여 주는 간격
-    constexpr float DashArriveTime = 0.12f;   // 4번 칸(도착)
-    constexpr float KunaiToFeetY = 56.0f * S;   // 쿠나이 위치에 몸 가운데가 오도록 발을 이만큼 아래에 둔다
-    constexpr float MaxDashTilt = 1.05f;      // 날아가는 칸을 기울이는 최대 각도 (약 60도)
-    constexpr float DashFinishTimeout = 0.15f; // 벽에 걸려 목표에 못 가도 이 시간이 지나면 도착으로 친다
+    // 돌진: 잠깐 웅크렸다가 목표에 나타난다. 빈 길은 잔상·빛줄기가 채운다.
+    constexpr float DashMoveTime = 0.0f;       // 0 = 순간이동. 0.08쯤이면 날아가 보인다
+    constexpr float DashStartTime = 0.05f;     // 1번 칸(출발)
+    constexpr float DashSwingTime = 0.05f;     // 2·3번 칸을 번갈아 보여 주는 간격
+    constexpr float DashArriveTime = 0.12f;    // 4번 칸(도착)
+    constexpr float KunaiToFeetY = 56.0f * S;  // 쿠나이 위치에 몸 가운데가 오게 발을 내리는 거리
+    constexpr float MaxDashTilt = 1.05f;       // 날아가는 칸 최대 기울기 (라디안, 약 60도)
+    constexpr float DashFinishTimeout = 0.15f; // 벽에 걸려도 이 시간이 지나면 도착으로 친다
 
-    // 회피 (PLAN.md "전투 설계"). 방향키 쪽으로, 안 누르면 뒤로 짧게 미끄러진다. 하는 동안 무적.
+    // 회피: 방향키 쪽으로(안 누르면 뒤로) 미끄러진다. 하는 동안 무적
     constexpr int DodgeKey = VK_SHIFT;
-    constexpr float DodgeTime = 0.25f;          // 미끄러지는 시간
-    constexpr float DodgeDistance = 180.0f;     // 미끄러지는 거리 (처음 빠르고 끝에서 느려진다)
-    constexpr float DodgeCooldownTime = 0.4f;   // 끝난 뒤 다시 쓰기까지
-    constexpr float PerfectDodgeWindow = 0.12f; // 시작하고 이 시간 안에 적 공격이 닿으면 완벽 회피
-    constexpr float DodgeGhostInterval = 0.04f; // 흰 잔상을 찍는 간격 (초)
-    constexpr int DodgeFrame = 0;               // 그림: 돌진 시트 1번 칸(웅크림)을 기울이지 않고 쓴다
+    constexpr float DodgeTime = 0.25f;
+    constexpr float DodgeDistance = 180.0f;     // 처음 빠르고 끝에서 느려진다
+    constexpr float DodgeCooldownTime = 0.4f;
+    constexpr float PerfectDodgeWindow = 0.12f; // 시작 후 이 안에 공격이 닿으면 완벽 회피
+    constexpr float DodgeGhostInterval = 0.04f; // 흰 잔상 간격
+    constexpr int DodgeFrame = 0;               // 돌진 시트 1번 칸(웅크림)을 쓴다
 
-    // 칼 베기 3연타 (PLAN.md "8. 기본 베기 3연타"). 시트 11칸을 세 타가 나눠 쓴다.
-    // 칸마다 보여 주는 시간 (초)
+    // 칼 베기 3연타: 시트 11칸을 세 타가 나눠 쓴다
     constexpr float AttackFrameTimes[11] = {
         0.04f, 0.06f, 0.06f, 0.08f,  // 1타 찌르기: 0~3
         0.05f, 0.06f, 0.08f,         // 2타 올려 베기: 4~6
         0.08f, 0.07f, 0.10f, 0.10f,  // 3타 내려 베기: 7~10 (10은 칼 넣기)
     };
-    constexpr int AttackFirstFrame[3] = {0, 4, 7};   // 타마다 시작 칸
-    constexpr int AttackActiveFrame[3] = {1, 5, 8};  // 타마다 칼이 맞는 칸. 이 칸이 되는 순간 칼 상자로 적을 맞힌다
-    // 칼 상자 (발 기준, 오른쪽을 볼 때). 화면에 보이는 베기 궤적(slash_vfx, 0.75배)과 맞췄다.
-    //   1타 가로 베기: 앞으로 길게, 허리~가슴 높이 / 2타 올려 베기: 머리 위까지 높게
-    //   3타 링: 몸 둘레를 한 바퀴 돌아서 앞뒤 양쪽을 다 벤다
-    constexpr float AttackBoxFront[3] = {130.0f * S, 120.0f * S, 130.0f * S}; // 발에서 앞으로 얼마나
-    constexpr float AttackBoxBack[3] = {10.0f * S, 20.0f * S, 130.0f * S}; // 발에서 뒤로 얼마나
-    constexpr float AttackBoxHeight[3] = {120.0f * S, 200.0f * S, 110.0f * S}; // 발에서 위로 얼마나
-    constexpr float AttackBoxBelow = 4.0f;                         // 발보다 조금 아래까지 (땅에 선 적의 발에 닿게)
-    constexpr int AttackLastFrame[3] = {3, 6, 10};   // 타마다 마지막 칸
+    constexpr int AttackFirstFrame[3] = {0, 4, 7};
+    constexpr int AttackActiveFrame[3] = {1, 5, 8};  // 이 칸이 되는 순간 칼 상자를 만든다
+    constexpr int AttackLastFrame[3] = {3, 6, 10};
     constexpr int AttackHitCount = 3;
-    // 베는 칸까지 앞으로 조금 미끄러진다. 그림이 이미 앞발을 내딛고 있어서 작게 준다.
-    constexpr float AttackStepSpeed = 300.0f;
-    // 칼이 방패에 막혔을 때 뒤로 튕기는 속도와 줄어드는 빠르기. 밀리는 거리 = 속도² / (2 × 마찰) ≈ 20px
+    // 칼 상자 (발 기준, 오른쪽을 볼 때). 베기 궤적 그림과 맞췄다. 3타는 몸을 감아 앞뒤를 다 벤다
+    constexpr float AttackBoxFront[3] = {130.0f * S, 120.0f * S, 130.0f * S};
+    constexpr float AttackBoxBack[3] = {10.0f * S, 20.0f * S, 130.0f * S};
+    constexpr float AttackBoxHeight[3] = {120.0f * S, 200.0f * S, 110.0f * S};
+    constexpr float AttackBoxBelow = 4.0f;  // 땅에 선 적의 발에 닿게 발보다 조금 아래까지
+    constexpr float AttackStepSpeed = 300.0f;  // 베는 칸까지 앞으로 미끄러지는 속도
+    // 방패에 막혔을 때 튕기는 속도·마찰. 밀리는 거리 ≈ 속도² / (2 × 마찰) ≈ 20px
     constexpr float BlockRecoilSpeed = 280.0f;
     constexpr float BlockRecoilFriction = 2000.0f;
 
-    // 베기 궤적 (slash_vfx.png = 시안 hero-sword-slash-vfx-v4.png).
-    // 384칸이 가로 4 × 세로 3 (시안 hero-sword-slash-vfx-384-v2-clear.png).
-    // 줄 = 타 (1타 가로 베기, 2타 올려 베기, 3타 몸을 감는 링), 칸 = 가장 굵음 → 얇아짐 → 조각 → 꽃잎
-    // 그림은 칸의 (192, 330)에 발이 있는 키 128 캐릭터를 기준으로 그려져 있다.
+    // 베기 궤적 (slash_vfx.png): 384칸 가로 4 × 세로 3. 줄 = 타, 칸 = 굵음 → 얇아짐 → 조각 → 꽃잎
+    // 그림은 칸의 (192, 330)에 발이 있는 캐릭터 기준이다.
     constexpr float SlashCellSize = 384.0f;
     constexpr int SlashColumns = 4;
     constexpr int SlashRows = 3;
     constexpr float SlashFrameTimes[SlashColumns] = {0.03f, 0.05f, 0.05f, 0.06f};
-    // 오프셋 = 오른쪽을 볼 때 칸 왼쪽 위가 발에서 떨어진 거리. 기본은 (-192, -330).
-    // 1타는 칼을 따라가게 앞으로 80, 위로 20. 2타는 앞으로 50. (공격 그림 위에 얹어 보고 맞췄다)
+    // 오른쪽을 볼 때 칸 왼쪽 위가 발에서 떨어진 거리
     constexpr float SlashOffsetX[SlashRows] = {-112.0f, -142.0f, -192.0f};
     constexpr float SlashOffsetY[SlashRows] = {-350.0f, -330.0f, -330.0f};
-    // 칸에서 이 높이(px)보다 위는 캐릭터 뒤, 아래는 앞에 그린다.
-    // 1타 = 0 (전부 앞), 2타 = 384 (전부 뒤, 칼이 몸 뒤에서 돌아 나오는 느낌),
-    // 3타 = 링의 가운데 높이 260 (링 윗부분은 몸 뒤로, 아랫부분은 몸 앞으로 지나가서 몸을 감는 것처럼 보인다)
+    // 칸에서 이 높이보다 위는 캐릭터 뒤, 아래는 앞에 그린다 (3타 링이 몸을 감아 보이게)
     constexpr float SlashSplitY[SlashRows] = {0.0f, 384.0f, 260.0f};
-    // 그릴 때 크기. 원래 크기(1)는 화면 높이의 40%까지 가려서 줄였다. 발을 기준으로 줄어서 위치는 그대로 따라간다.
-    constexpr float SlashScale[SlashRows] = {0.75f * S, 0.75f * S, 0.75f * S};  // 캐릭터 배율도 곱한다
+    constexpr float SlashScale[SlashRows] = {0.75f * S, 0.75f * S, 0.75f * S};
 
-    // 발밑 먼지 (dust.png). 달리기 시트에서 발이 땅을 딛는 칸 (0부터 센다)
+    // 발밑 먼지: 달리기 시트에서 발이 땅을 딛는 칸
     constexpr int RunStepFrameA = 0;
     constexpr int RunStepFrameB = 4;
-    constexpr float RunDustBehind = 20.0f * S; // 달릴 때 먼지는 발보다 이만큼 뒤에서 피어난다
-    constexpr float LandDustSpread = 12.0f * S; // 착지 먼지 두 개를 발에서 좌우로 벌리는 거리
-
-    // 충돌 상자(그림 기준 가로 32, 세로 96 × 배율)와 중력은 CharacterBase에 있다.
+    constexpr float RunDustBehind = 20.0f * S;  // 발보다 이만큼 뒤에서 피어난다
+    constexpr float LandDustSpread = 12.0f * S; // 착지 먼지 두 개의 좌우 간격
 
     float Clamp(float value, float low, float high)
     {
@@ -627,7 +610,7 @@ void Player::UpdateAttack(const Input& input, float deltaTime, Kunai& kunai)
         slashFeetY = feetY;
         slashFacingLeft = facingLeft;
 
-        // 같은 순간에 칼 상자를 만든다. 크기는 화면의 베기 궤적에 맞췄다 (AttackBoxBack 쪽 주석).
+        // 같은 순간에 칼 상자를 만든다.
         const float front = AttackBoxFront[attackHit];
         const float back = AttackBoxBack[attackHit];
         pendingAttackBox.left = facingLeft ? feetX - front : feetX - back;
@@ -713,7 +696,7 @@ void Player::ReleaseKunai()
 
 bool Player::TryStartDash(const Input& input, Kunai& kunai)
 {
-    // 쿠나이가 없을 때 돌진 입력은 무시한다. (PLAN.md "돌진")
+    // 쿠나이가 없을 때 돌진 입력은 무시한다.
     if (!input.WasPressed(DashKey) || !kunai.IsActive())
     {
         return false;

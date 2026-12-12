@@ -106,6 +106,7 @@
 - **낮은 턱 올라서기:** 34px 이하 턱은 걸어가면 저절로 올라선다 (`CharacterBase::TryStepUp`, 적도 같다). 더 높으면 뛰어야 한다.
 
 ### 코드 구조 (2026-12-10 정리)
+- **폴더 (2026-12-11):** `src/Game/` 바로 아래는 `Game`(한 판)·`Combat`(판정)만. `Characters/`(CharacterBase·Player), `Enemies/`(Enemy·ShieldGuardian, 새 적도 여기), `Kunai/`(Kunai·관통·폭화), `Effects/`(돌진 잔상·먼지·매화 터짐), `UI/`(스태미나·쿠나이 고르기), `World/`(Level). include는 `"Game/Enemies/Enemy.h"`처럼 폴더까지 쓴다.
 - **main과 Game:** `main.cpp`는 엔진 쪽 일(창·렌더러·소리 장치, 창 메시지, 프레임 시간)만 한다. 게임 한 판(맵·주인공·적·쿠나이·이펙트·HUD·카메라·히트스톱)은 `Game/Game.cpp`의 `Game` 클래스가 갖고, main은 매 프레임 `game.Update` / `game.Draw`만 부른다. 언리얼의 엔진 / World+GameMode 나눔과 같다.
 - **적 여러 마리:** 맵 `stage1.txt`의 `E` 칸마다 적이 하나 생긴다 (`Level::GetEnemySpawns`). `Game`은 `EnemyList`(= `vector<unique_ptr<Enemy>>`)를 갖는다. 적을 추가하려면 맵에 `E`만 찍으면 된다.
 - **적 그림·소리 공유:** `EnemyResources`에 한 번만 불러 두고 모든 적이 가리킨다.

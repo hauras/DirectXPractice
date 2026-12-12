@@ -1,10 +1,10 @@
 #pragma once
 #include <d3d11.h>
 #include "Core/Audio.h"
-#include "Game/CharacterBase.h"
-#include "Game/DashEffects.h"
-#include "Game/Dust.h"
-#include "Game/Kunai.h"  // KunaiKind (enum은 이름만 미리 적어 둘 수 없어서 헤더를 가져온다)
+#include "Game/Characters/CharacterBase.h"
+#include "Game/Effects/DashEffects.h"
+#include "Game/Effects/Dust.h"
+#include "Game/Kunai/Kunai.h"  // KunaiKind (enum은 이름만 미리 적어 둘 수 없어서 헤더를 가져온다)
 #include "Graphics/SpriteAnimation.h"
 #include "Graphics/Texture.h"
 
@@ -13,9 +13,8 @@ class Input;
 class SpriteRenderer;
 class StaminaBar;
 
-// 주인공. 발 위치와 바라보는 방향은 CharacterBase에 있고, 여기는 지금 동작을 들고 있다.
-// 입력을 받아 움직이고, 지금 동작에 맞는 스프라이트 프레임을 그린다.
-// 복사 금지는 CharacterBase에서 이미 막았으므로 여기서 다시 쓰지 않는다.
+// 주인공. 입력을 받아 움직이고, 지금 동작(State)에 맞는 칸을 그린다.
+// 발 위치·방향·충돌·중력은 CharacterBase에 있다.
 class Player : public CharacterBase
 {
 public:
@@ -23,9 +22,7 @@ public:
     // 소리는 못 불러와도 계속한다 (그 소리만 안 난다). audio는 Player보다 오래 살아 있어야 한다.
     bool Initialize(ID3D11Device* device, Audio& audio);
 
-    // 입력으로 이동한다. 왼쪽 클릭은 칼 베기(3연타), 오른쪽 클릭은 kunai 던지기,
-    // R 키는 kunai 쪽으로 돌진, Shift는 회피, 숫자키 1·2는 쿠나이 종류 고르기다.
-    // 폭화 쿠나이는 던질 때 stamina를 쓴다.
+    // 왼쪽 클릭 베기(3연타), 오른쪽 클릭 던지기, R 돌진, Shift 회피, 숫자키 쿠나이 고르기.
     void Update(const Input& input, float deltaTime, Kunai& kunai, StaminaBar& stamina);
 
     // 쿠나이를 놓는 순간의 던지기 요청. 쿠나이는 Game이 종류에 맞게 새로 만들어 던진다.
@@ -55,7 +52,6 @@ public:
     bool CanUseDoor() const { return IsOnGround() && (state == State::Idle || state == State::Run); }
     // 다른 방에 도착: 이 발 위치에 가만히 선 상태로 시작한다.
     void EnterRoom(float x, float y);
-    // 쿠나이마다 쓰는 스태미나는 Kunai.cpp의 GetKunaiInfo 표에 있다.
 
     void Draw(SpriteRenderer& spriteRenderer) const;
 
@@ -67,15 +63,15 @@ public:
     }
 
     bool IsDashing() const { return state == State::Dash; }
-    // Shift 회피 중인지. 회피하는 동안은 적 공격에 안 맞고, 적과 몸이 부딪히지 않고 지나간다.
+    // 회피 중에는 적 공격에 안 맞고, 적과 몸이 부딪히지 않는다.
     bool IsDodging() const { return state == State::Dodge; }
     // 회피를 시작한 직후(완벽 회피 시간)이고 이번 회피에서 아직 완벽 회피를 안 했는지.
     bool IsInPerfectDodgeWindow() const;
-    // 완벽 회피가 됐다 (Combat이 부른다). 큰 흰 잔상과 꽃잎, 회피 쿨타임 바로 초기화.
+    // 완벽 회피가 됐다 (Combat이 부른다). 흰 잔상·꽃잎, 회피 쿨타임 초기화.
     void OnPerfectDodge();
     // 칼이 방패에 막혔다 (Combat이 부른다). fromX(막은 적의 발 x) 반대쪽으로 튕겨 밀려난다.
     void OnAttackBlocked(float fromX);
-    // 무거운 적의 몸 [left, right]과 겹쳤을 때 가까운 쪽 밖으로 비켜난다 (Combat이 부른다). 벽이 있으면 그 앞까지만.
+    // 무거운 적의 몸 [left, right]과 겹치면 가까운 쪽 밖으로 비켜난다 (Combat이 부른다).
     void StepOutOf(float left, float right);
 
     // 칼이 맞는 칸이 된 순간의 칼 상자 (세계 좌표). hit = 몇 타인지 (0, 1, 2)
@@ -87,8 +83,7 @@ public:
         float bottom = 0.0f;
         int hit = 0;
     };
-    // 이번 프레임에 칼이 맞는 칸이 됐으면 칼 상자를 box에 담고 true를 한 번만 돌려준다.
-    // Combat이 이 상자와 적의 몸이 겹치는지 보고 맞힌다. (한 번 휘두를 때 한 번만 맞는다)
+    // 칼이 맞는 칸이 된 프레임에 한 번만 true. Combat이 적 몸과 겹치는지 본다.
     bool ConsumeAttackBox(AttackBox& box)
     {
         if (!attackBoxPending)
@@ -109,7 +104,6 @@ public:
     }
 
 private:
-    // 동작이 늘어나면(공중, 피격 등) 여기에 추가한다.
     enum class State
     {
         Idle,
@@ -138,7 +132,6 @@ private:
     bool TryStartDodge(const Input& input);          // Shift를 눌렀고 쓸 수 있으면 회피 시작
     void UpdateDodge(float deltaTime);               // Dodge 상태일 때 매 프레임
     int GetJumpFrame() const;                        // 점프 상태와 속도에 맞는 시트 칸 (0~5)
-    // 이동·충돌·중력(MoveBy, IsOnGround, ApplyGravity)은 CharacterBase에 있다.
 
     Texture idleTexture;
     Texture runTexture;
@@ -148,16 +141,13 @@ private:
     Texture attackTexture;
     Texture doubleJumpTexture;
     
-    SpriteAnimation idleAnimation{4, 0.2f};   // PLAN.md "1. 대기"
-    SpriteAnimation runAnimation{8, 0.08f};   // PLAN.md "2. 달리기"
-    SpriteAnimation throwAnimation{6, 0.05f, false};  // PLAN.md "3. 던지기", 6칸 × 0.05초, 반복 안 함
-    // PLAN.md "4. 돌진 베기". 칸마다 시간이 달라서 Update()는 안 쓰고,
-    // GetDashFrame()이 고른 칸의 UV만 이걸로 구한다.
+    SpriteAnimation idleAnimation{4, 0.2f};
+    SpriteAnimation runAnimation{8, 0.08f};
+    SpriteAnimation throwAnimation{6, 0.05f, false};
+    // 아래 셋은 칸마다 시간이 달라서 칸은 직접 고르고(GetDashFrame 등) UV만 구한다.
     SpriteAnimation dashAnimation{4, 0.05f, false};
-    // PLAN.md "5. 점프·공중". 돌진처럼 칸은 GetJumpFrame()이 고르고 UV만 이걸로 구한다.
     SpriteAnimation jumpAnimation{6, 0.05f, false};
     SpriteAnimation doubleJumpAnimation{6, 0.05f, false};
-    // PLAN.md "8. 기본 베기 3연타". 칸마다 시간이 달라서 칸은 UpdateAttack()이 넘기고 UV만 이걸로 구한다.
     SpriteAnimation attackAnimation{11, 0.05f, false};
 
     State state = State::Idle;
@@ -205,11 +195,10 @@ private:
     DashEffects dashEffects;     // 잔상, 빛줄기, 꽃잎
     Dust dust;                   // 발밑 먼지 (달리기 발 디딤, 점프, 착지, 돌진 출발)
 
-    // 효과음 (assets/sounds). 어디서 받았는지는 assets/sounds/SOURCES.md
-    // 지금은 베기 3연타와 달리기 발소리에만 붙어 있다.
+    // 효과음 (출처는 assets/sounds/SOURCES.md)
     Audio* audio = nullptr;
     Audio::SoundId slashSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
-    // 달리기 발소리 3개를 돌아가며 튼다. 같은 소리가 연달아 나지 않아 덜 기계적으로 들린다.
+    // 발소리 3개를 돌아가며 튼다 (덜 기계적으로 들리게)
     Audio::SoundId footstepSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
     int nextFootstep = 0;
     void PlaySound(Audio::SoundId sound, float volume = 1.0f, float pitch = 1.0f);
@@ -217,7 +206,7 @@ private:
     float dashTime = 0.0f;       // 돌진 시작(또는 도착) 뒤 지난 시간
     bool dashArrived = false;    // 목표에 닿아 4번 칸(도착)을 보여 주는 중인지
 
-    // 회피 (PLAN.md "전투 설계" 회피·완벽 회피)
+    // 회피
     float dodgeStartX = 0.0f;       // 회피를 시작한 발 x
     float dodgeDirection = 1.0f;    // 미끄러지는 쪽 (+1 오른쪽, -1 왼쪽)
     float dodgeCooldown = 0.0f;     // 남은 쿨타임. 0이 돼야 다시 회피할 수 있다

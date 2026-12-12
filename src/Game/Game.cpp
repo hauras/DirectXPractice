@@ -7,7 +7,8 @@
 #include "Core/Input.h"
 #include "Core/Paths.h"
 #include "Game/Combat.h"
-#include "Game/ShieldGuardian.h"
+#include "Game/Enemies/Crow.h"
+#include "Game/Enemies/ShieldGuardian.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
@@ -16,7 +17,6 @@ namespace
     constexpr float HitStopTime = 0.05f;
     constexpr float ShakeTime = 0.12f;
     constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
-    // 칼이 적에게 맞았을 때의 멈춤·흔들림·스태미나 숫자는 Game/Combat.cpp에 있다.
 
     // 완벽 회피 슬로모션: 이 시간(실제 시간) 동안 게임이 이 비율로 느리게 흐른다.
     constexpr float SlowMotionTime = 0.3f;
@@ -68,7 +68,6 @@ bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidt
     }
 
     // 1스테이지 방 A: 매화 숲 + 바깥 성문. 성문으로 방 B(산성 안)에 간다.
-    // (예전 시험용 맵은 assets/levels/stage1.txt에 그대로 남아 있다)
     return LoadRoom(StartMap, "");
 }
 
@@ -93,6 +92,10 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
         if (spawn.kind == 'G')
         {
             enemy = std::make_unique<ShieldGuardian>(enemyResources);
+        }
+        else if (spawn.kind == 'C')
+        {
+            enemy = std::make_unique<Crow>(enemyResources);
         }
         else
         {
@@ -218,7 +221,7 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     player.Update(input, deltaTime, *kunai, stamina);
 
     // 주인공이 쿠나이를 놓았으면 종류에 맞는 쿠나이를 새로 만들어 던진다.
-    // 예전 쿠나이는 unique_ptr이 알아서 지운다. player.Update가 끝난 뒤라 안전하다.
+    // 지난 쿠나이는 unique_ptr이 지운다. player.Update가 끝난 뒤라 안전하다.
     Player::ThrowRequest request;
     if (player.ConsumeThrow(request))
     {
@@ -264,7 +267,7 @@ void Game::RemoveGoneEnemies()
     {
         if ((*it)->IsGone())
         {
-            kunai->ForgetEnemy(it->get());  // 쿠나이가 이 적에게 박혀 있었으면 쿠나이도 없앤다 (erase 전에!)
+            kunai->ForgetEnemy(it->get());  // erase 전에: 이 적에 박힌 쿠나이도 없앤다
             it = enemies.erase(it);        // 빼고, 그 다음 적을 받는다
         }
         else
@@ -309,7 +312,7 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         enemy->Draw(spriteRenderer);
     }
     player.Draw(spriteRenderer);
-    kunai->Draw(spriteRenderer);      // 쿠나이가 캐릭터 앞에 보이도록 나중에 그린다
+    kunai->Draw(spriteRenderer);      // 캐릭터 앞에 보이게
     plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
 
     // 화면에 붙어 있는 UI는 카메라·흔들림을 타지 않게 오프셋을 0으로 두고 그린다.

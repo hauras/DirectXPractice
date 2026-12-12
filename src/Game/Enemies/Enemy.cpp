@@ -1,22 +1,17 @@
-﻿#include "Game/Enemy.h"
+﻿#include "Game/Enemies/Enemy.h"
 #include <algorithm>
 #include <cmath>
 #include "Core/Paths.h"
-#include "Game/Level.h"
+#include "Game/World/Level.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
 {
-    // 순찰 속도·표식 자리·공격 시간·공격 상자는 적 종류마다 달라서 EnemyStats(Enemy.h)로 옮겼다.
-
-    // 매화 표식 (plum_mark.png = 시안 kunai-plum-mark.png, 32×32 칸 3개: 점 1·2·3개)
-    constexpr int MaxMarks = 3;           // 쿠나이를 박을 때마다 1개씩, 3개까지 쌓인다
-    constexpr float MarkLifeTime = 5.0f;  // 마지막으로 쌓은 뒤 이 시간(초)이 지나면 사라진다
-    constexpr float MarkSize = 64.0f;     // 그릴 크기. 그림 한 칸(32)을 2배로 키운다 (정수 배라 도트가 고르게 커진다)
-    // 표식 가운데 자리 (발 기준). 요괴 그림은 앞으로 숙여서 몸 전체의 가운데가 발보다 약 10px 앞에 있고,
-    // 뿔·가시 끝은 발에서 약 108px 위까지 올라간다 (충돌용 bodyHeight 88보다 높다).
-    // 그래서 졸개는 그림 가운데 위에 오게 앞으로 10, 점 줄이 가시 끝에서 8px 떨어지게 위로 140 (EnemyStats 기본값).
-    constexpr float S = CharacterBase::Scale;  // 그림에 맞춘 거리는 그릴 때 배율(Scale)을 곱한다
+    // 매화 표식 (plum_mark.png, 32×32 칸 3개: 점 1·2·3개)
+    constexpr int MaxMarks = 3;           // 쿠나이가 박힐 때마다 1개씩
+    constexpr float MarkLifeTime = 5.0f;  // 마지막으로 쌓은 뒤 이 시간이 지나면 사라진다
+    constexpr float MarkSize = 64.0f;     // 그림 한 칸(32)의 2배 (정수 배라 도트가 고르다)
+    constexpr float S = CharacterBase::Scale;
 
     // 3개가 다 차면 진분홍으로 물들며 맥박처럼 진해졌다 옅어진다 ("이제 터뜨릴 때").
     // 그림을 한 색으로 꽉 덮으면 꽃 모양이 뭉개져서, 원래 색에 FullMarkFillMin~Max만큼만 섞는다.
@@ -73,7 +68,6 @@ bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
     blockSound = audio->Load(L"shield_block.wav");
     guardBreakSound = audio->Load(L"hit_heavy.wav");
 
-    // 그림이 늘면 &&로 이어 붙인다.
     const std::wstring folder = GetExecutableDirectory() + L"assets\\sprites\\";
     const std::wstring enemyFolder = folder + L"enemies\\";
     if (!grunt.walk.Load(device, folder + L"enemy_grunt_walk.png") ||
@@ -84,15 +78,20 @@ bool EnemyResources::Load(ID3D11Device* device, Audio& newAudio)
         !guardian.hurt.Load(device, enemyFolder + L"ink_guardian_hurt.png") ||
         !guardian.dissolve.Load(device, enemyFolder + L"ink_guardian_dissolve.png") ||
         !guardian.block.Load(device, enemyFolder + L"ink_guardian_block.png") ||
+        !crow.walk.Load(device, enemyFolder + L"ink_crow_fly.png") ||           // 날기를 걷기 자리에
+        !crow.attack.Load(device, enemyFolder + L"ink_crow_dive.png") ||        // 0·1 예고, 2 내리꽂기, 3 올라가기
+        !crow.hurt.Load(device, enemyFolder + L"ink_crow_hurt.png") ||
+        !crow.dissolve.Load(device, enemyFolder + L"ink_crow_dissolve.png") ||
         !ringTexture.Load(device, folder + L"fx_ring.png") ||
         !markTexture.Load(device, folder + L"plum_mark.png"))
     {
         fputs("[Enemy] Failed to load enemy sprites.\n", stderr);
         return false;
     }
-    // 방패 무사 그림은 왼쪽을 보고 그려졌고, 맞는 그림이 4칸 있다.
     guardian.facesLeft = true;
     guardian.hurtFrames = 4;
+    crow.facesLeft = true;  // 까마귀 그림도 왼쪽을 보고 그려져 있다
+    crow.hurtFrames = 4;
     return true;
 }
 
@@ -150,7 +149,7 @@ int Enemy::TakeHit(int hit, float attackerX)
         return 0;
     }
     hit = std::max(0, std::min(hit, 2));
-    ReactToHit(hit, attackerX);                              // ★ 옮긴 부분을 부르기만 한다
+    ReactToHit(hit, attackerX);
 
     // 표식이 있을 때만 터뜨린다.
     const int popped = markCount;
@@ -168,8 +167,11 @@ int Enemy::TakeHit(int hit, float attackerX)
 
 void Enemy::Update(float deltaTime, float targetX, float targetY)
 {
-    // 1. 중력: 공중이면 떨어지고, 땅에 닿으면 멈춘다.
-    ApplyGravity(deltaTime);
+    // 중력 (나는 적은 받지 않는다)
+    if (UsesGravity())
+    {
+        ApplyGravity(deltaTime);
+    }
 
     if (IsDead())
     {
@@ -191,6 +193,13 @@ void Enemy::Update(float deltaTime, float targetX, float targetY)
         return;
     }
 
+    stateTime += deltaTime;
+    UpdateBehavior(deltaTime, targetX, targetY);
+    UpdateMarks(deltaTime);
+}
+
+void Enemy::UpdateBehavior(float deltaTime, float targetX, float targetY)
+{
     if (state == State::Patrol)
     {
         UpdatePatrol(deltaTime, targetX, targetY);
@@ -199,7 +208,6 @@ void Enemy::Update(float deltaTime, float targetX, float targetY)
     {
         UpdateAttack(deltaTime);
     }
-    UpdateMarks(deltaTime);
 }
 
 void Enemy::UpdatePatrol(float deltaTime, float targetX, float targetY)
@@ -238,16 +246,16 @@ void Enemy::UpdatePatrol(float deltaTime, float targetX, float targetY)
         return;
     }
 
-    // 2. 바라보는 쪽으로 걷는다. 왼쪽이면 -1, 오른쪽이면 +1
+    // 바라보는 쪽으로 걷는다. 왼쪽이면 -1, 오른쪽이면 +1
     const float dir = facingLeft ? -1.0f : 1.0f;
     const MoveResult result = MoveBy(stats.walkSpeed * deltaTime * dir, 0.0f);
 
-    // 3. 벽에 막혔으면 뒤돈다.
+    // 벽에 막혔으면 뒤돈다.
     if (result.blockedX)
     {
         facingLeft = !facingLeft;
     }
-    // 4. 땅에 서 있을 때만 낭떠러지를 본다. 발 앞 바로 아래가 비어 있으면 뒤돈다.
+    // 땅에 서 있을 때만 낭떠러지를 본다. 발 앞 바로 아래가 비어 있으면 뒤돈다.
     //    (공중에서 보면 떨어지는 내내 "아래가 비었다"고 판단해 계속 뒤돌게 된다.)
     else if (level && IsOnGround())
     {
@@ -293,8 +301,6 @@ void Enemy::UpdateChase(float deltaTime, float targetX)
 
 void Enemy::UpdateAttack(float deltaTime)
 {
-    // 공격 중에는 걷지 않는다. 시간이 차면 다음 단계로 넘어간다.
-    stateTime += deltaTime;
 
     if (state == State::Windup && stateTime >= stats.windupTime)
     {
@@ -431,7 +437,7 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
     }
     else
     {
-        GetOverrideFrame(bodyTexture, bodyUv);  // 자식의 특별한 그림 (방패 무사의 막기). 없으면 걷기 그대로
+        GetOverrideFrame(bodyTexture, bodyUv);  // 자식의 특별한 그림 (방패 무사의 막기)
     }
     spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
     spriteRenderer.Draw(*bodyTexture, std::round(feetX - PivotX * GetScale()), std::round(feetY - PivotY * GetScale()),
