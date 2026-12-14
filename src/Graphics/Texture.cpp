@@ -79,7 +79,14 @@ bool Texture::Load(ID3D11Device* device, const std::wstring& path)
         return LoadFailed("IWICFormatConverter::CopyPixels", result, path);
     }
 
-    // 2. Pixel array -> GPU texture
+    return LoadRGBA(device, imageWidth, imageHeight, pixels.data(), path);
+}
+
+bool Texture::LoadRGBA(ID3D11Device* device, UINT imageWidth, UINT imageHeight,
+                       const BYTE* pixels, const std::wstring& path)
+{
+    Reset();
+    HRESULT result;
     D3D11_TEXTURE2D_DESC textureDesc{};
     textureDesc.Width = imageWidth;
     textureDesc.Height = imageHeight;
@@ -91,8 +98,8 @@ bool Texture::Load(ID3D11Device* device, const std::wstring& path)
     textureDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
 
     D3D11_SUBRESOURCE_DATA textureData{};
-    textureData.pSysMem = pixels.data();
-    textureData.SysMemPitch = rowPitch;
+    textureData.pSysMem = pixels;
+    textureData.SysMemPitch = imageWidth * 4;
 
     ComPtr<ID3D11Texture2D> texture;
     result = device->CreateTexture2D(&textureDesc, &textureData, texture.GetAddressOf());

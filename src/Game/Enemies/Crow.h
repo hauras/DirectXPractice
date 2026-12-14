@@ -8,6 +8,7 @@
 class Crow : public Enemy                             
 {
 public:
+    void Draw(SpriteRenderer& renderer) const override;
     explicit Crow(const EnemyResources& resources);   
 
 protected:
@@ -15,6 +16,7 @@ protected:
     bool UsesGravity() const override { return false; }                         
 
 private:
+    float warningX = 0, warningY = 0;
     void UpdateHover(float deltaTime, float targetX, float targetY);  
     void UpdateDive(float deltaTime, float targetX, float targetY);
     void UpdatePatrolFlight(float deltaTime);  // 주인공이 멀 때: 처음 자리 근처를 좌우로 난다

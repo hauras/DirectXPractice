@@ -24,6 +24,7 @@ protected:
     bool GetOverrideFrame(const Texture*& texture, UvRect& uv) const override;
 
 private:
+    bool braced = false;
     float guardBreakTime = 0.0f;  // 방패가 깨져 내려가 있는 남은 시간
     float blockTime = 0.0f;       // 막기 그림이 남은 시간
 };

@@ -13,7 +13,10 @@
 
 namespace
 {
-    constexpr float Speed = 1400.0f;  // 초당 이동 픽셀
+    constexpr float Speed = 2800.0f;  // 초당 이동 픽셀
+    constexpr float AimRadius = 50.0f;
+    constexpr float MinAimCosine = 0.98480775f; // 10도
+    constexpr float HitRadius = 12.0f;
 
     // 스프라이트 규격: 48x16, 오른쪽을 향함, 기준점은 가운데
     constexpr float SpriteWidth = 48.0f;
@@ -69,6 +72,35 @@ std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resourc
     }
 }
 
+void Kunai::ThrowAt(float sx, float sy, float aimX, float aimY, const Level& level, const EnemyList& enemies)
+{
+    const float dx = aimX - sx, dy = aimY - sy;
+    const float length = std::sqrt(dx * dx + dy * dy);
+    const bool terrain = level.IsSolidAt(aimX, aimY);
+    float best = AimRadius * AimRadius;
+    float vx = dx, vy = dy;
+    if (!terrain && length > 0.0f && !level.IsPathBlocked(sx, sy, aimX, aimY))
+    {
+        for (const auto& enemy : enemies)
+        {
+            if (enemy->IsDead())
+                continue;
+            const float cx = enemy->GetFeetX(), cy = enemy->GetFeetY() - enemy->GetBodyHeight() * 0.5f;
+            const float ex = cx - sx, ey = cy - sy;
+            const float distance = (cx - aimX) * (cx - aimX) + (cy - aimY) * (cy - aimY);
+            if (distance > best || dx * ex + dy * ey < MinAimCosine * length * std::sqrt(ex * ex + ey * ey))
+                continue;
+            if (level.IsPathBlocked(sx, sy, cx, cy))
+                continue;
+            best = distance;
+            vx = dx + (ex - dx) * 0.65f;
+            vy = dy + (ey - dy) * 0.65f;
+        }
+    }
+    Throw(sx, sy, vx, vy);
+    terrainAim = terrain;
+}
+
 void Kunai::Throw(float startX, float startY, float newDirectionX, float newDirectionY)
 {
     // 방향 벡터를 길이 1로 만든다(정규화). 그래야 대각선도 수평과 같은 속도로 난다.
@@ -92,26 +124,24 @@ void Kunai::Throw(float startX, float startY, float newDirectionX, float newDire
     normalX = 0.0f;
     normalY = 0.0f;
     stuckEnemy = nullptr;  // 새로 던지면 예전에 박혔던 적은 잊는다
+    dashRequested = false;
+    terrainAim = false;
     state = State::Flying;
 }
 
 void Kunai::Remove()
 {
     state = State::None;
+    dashRequested = false;
     stuckEnemy = nullptr;
 }
 
-void Kunai::Stop()
+bool Kunai::ConsumeDashRequest()
 {
-    // 박힌 것과 똑같이 더는 움직이지 않게 한다. 붙은 면은 없다.
-    if (state == State::Flying)
-    {
-        state = State::Stuck;
-        normalX = 0.0f;
-        normalY = 0.0f;
-        surfaceX = x;
-        surfaceY = y;
-    }
+    if (!dashRequested || (!IsStuck() && !IsStuckInEnemy()))
+        return false;
+    dashRequested = false;
+    return true;
 }
 
 void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
@@ -144,6 +174,17 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
     const float tipX = x + directionX * TipDistance;
     const float tipY = y + directionY * TipDistance;
 
+    // 맵 밖의 투명 벽은 캐릭터 이동만 막는다. 쿠나이는 경계를 벗어나면 회수한다.
+    const auto outsideMap = [&level](float px, float py)
+    {
+        return px < 0.0f || py < 0.0f || px >= level.GetWidth() || py >= level.GetHeight();
+    };
+    if (outsideMap(tipX, tipY))
+    {
+        Remove();
+        return;
+    }
+
     // 던진 순간 칼끝이 이미 벽 안이면(벽에 붙어서 던짐) 그 자리에 박힌다.
     if (level.IsSolidAt(tipX, tipY))
     {
@@ -174,29 +215,44 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
         const float travelled = distance * static_cast<float>(i) / static_cast<float>(steps);
         const float sampleX = tipX + directionX * travelled;
         const float sampleY = tipY + directionY * travelled;
+        if (outsideMap(sampleX, sampleY))
+        {
+            Remove();
+            return;
+        }
 
-        // 칼끝 점이 어느 적의 몸 상자 안에 들어갔는지 본다. 점 = 크기가 0인 사각형.
+        Level::SolidRect hitRect;
+        const bool hitTerrain = level.FindSolidAt(sampleX, sampleY, hitRect);
+        // 지형을 직접 찍으면 기존 점 판정을 유지한다.
+        const float radius = terrainAim ? 0.0f : HitRadius;
         for (const std::unique_ptr<Enemy>& enemy : enemies)
         {
-            if (!enemy->Overlaps(sampleX, sampleY, sampleX, sampleY))
+            if (hitTerrain)
+                break;
+            if (!enemy->Overlaps(sampleX - radius, sampleY - radius, sampleX + radius, sampleY + radius))
             {
                 continue;
             }
-            // 방패에 막혔다: 표식도 피해도 없이 튕겨 나가 사라진다 (주머니로 돌아온다).
+            const float half = enemy->GetBodyHalfWidth();
+            const float hitX = std::max(enemy->GetFeetX() - half, std::min(sampleX, enemy->GetFeetX() + half));
+            const float hitY = std::max(enemy->GetFeetY() - enemy->GetBodyHeight(), std::min(sampleY, enemy->GetFeetY()));
+            const float dx = sampleX - hitX, dy = sampleY - hitY;
+            if (dx * dx + dy * dy > radius * radius ||
+                ((dx != 0 || dy != 0) && level.IsPathBlocked(sampleX, sampleY, hitX, hitY)))
+                continue;
+            // 방패도 이동 지점으로 쓴다. 막힌 투척 자체는 피해와 표식이 없다.
             if (!PassesShield() && enemy->BlocksAttackFrom(launchX))
             {
                 enemy->BlockHit(0, launchX);
-                Remove();
-                return;
             }
             // 기본은 표식 1개 (최대 3), 폭화는 피해와 표식 2개.
             // 관통은 false를 돌려준다: 박히지 않고 다음 적, 다음 검사점으로 계속 간다.
-            if (!OnHitEnemy(*enemy, sampleX, sampleY))
+            else if (!OnHitEnemy(*enemy, hitX, hitY))
             {
                 continue;
             }
-            x = sampleX + directionX * (StickDepth - TipDistance);
-            y = sampleY + directionY * (StickDepth - TipDistance);
+            x = hitX + directionX * (StickDepth - TipDistance);
+            y = hitY + directionY * (StickDepth - TipDistance);
             UpdateTrailEnd();
             stuckEnemy = enemy.get();
             stickOffsetX = x - stuckEnemy->GetFeetX();
@@ -204,8 +260,7 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             state = State::StuckEnemy;
             return;
         }
-        Level::SolidRect hitRect;
-        if (!level.FindSolidAt(sampleX, sampleY, hitRect))
+        if (!hitTerrain)
         {
             previousX = sampleX;
             previousY = sampleY;

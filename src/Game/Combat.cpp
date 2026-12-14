@@ -103,7 +103,9 @@ namespace Combat
                 continue;
             }
 
-            const int popped = enemy->TakeHit(box.hit, player.GetFeetX());
+            const bool behind = enemy->IsFacingLeft() ? player.GetFeetX() > enemy->GetFeetX()
+                                                       : player.GetFeetX() < enemy->GetFeetX();
+            const int popped = enemy->TakeHit(box.hit, player.GetFeetX(), behind && box.backAttackTarget == enemy.get());
             stamina.Add(StaminaPerHit + StaminaPerMark * popped);
             feedback.hitStop = std::max(feedback.hitStop, AttackHitStop[box.hit]);
             feedback.shake = std::max(feedback.shake, AttackShake[box.hit]);

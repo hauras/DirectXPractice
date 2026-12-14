@@ -63,6 +63,16 @@
     <ClCompile Include="src\Game\Enemies\ShieldGuardian.cpp">
       <Filter>src\Game\Enemies</Filter>
     </ClCompile>
+    <Filter Include="src\Game\Cinematics" />
+    <ClCompile Include="src\Game\Cinematics\ForestDialogue.cpp">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Cinematics\Dialogue.cpp">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Cinematics\Cutscene.cpp">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Game.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
@@ -96,6 +106,9 @@
     <ClCompile Include="src\Graphics\SpriteRenderer.cpp">
       <Filter>src\Graphics</Filter>
     </ClCompile>
+    <ClCompile Include="src\Graphics\TextRenderer.cpp">
+      <Filter>src\Graphics</Filter>
+    </ClCompile>
     <ClCompile Include="src\Graphics\Texture.cpp">
       <Filter>src\Graphics</Filter>
     </ClCompile>
@@ -127,6 +140,15 @@
     </ClInclude>
     <ClInclude Include="src\Game\Enemies\ShieldGuardian.h">
       <Filter>src\Game\Enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Cinematics\ForestDialogue.h">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Cinematics\Dialogue.h">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Cinematics\Cutscene.h">
+      <Filter>src\Game\Cinematics</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Game.h">
       <Filter>src\Game</Filter>
@@ -165,6 +187,9 @@
       <Filter>src\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="src\Graphics\SpriteRenderer.h">
+      <Filter>src\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Graphics\TextRenderer.h">
       <Filter>src\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="src\Graphics\Texture.h">

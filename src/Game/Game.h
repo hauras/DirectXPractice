@@ -1,6 +1,9 @@
 #pragma once
 #include <random>
 #include <string>
+#include "Core/Audio.h"
+#include "Game/Cinematics/Cutscene.h"
+#include "Game/Cinematics/ForestDialogue.h"
 #include "Game/Enemies/Enemy.h"
 #include "Game/Kunai/Kunai.h"
 #include "Game/UI/KunaiSelector.h"
@@ -9,7 +12,6 @@
 #include "Game/Effects/PlumBurst.h"
 #include "Game/UI/StaminaBar.h"
 
-class Audio;
 class Input;
 class SpriteRenderer;
 struct ID3D11Device;
@@ -45,9 +47,15 @@ private:
     // 선언 순서 = 만들어지는 순서. 지워질 때는 거꾸로라서,
     // 가리킴을 받는 쪽(level, enemyResources)이 가리키는 쪽(player, enemies)보다 위에 있어야 한다.
     Level level;
+    Audio* gameAudio = nullptr;
+    Audio::SoundId stickSound = Audio::InvalidSound;
+    Audio::SoundId inkStickSound = Audio::InvalidSound;
+    Audio::SoundId blinkSound = Audio::InvalidSound;
     Player player;
     EnemyResources enemyResources;
     EnemyList enemies;
+    float introTime = 0.0f;
+    bool inEntrance = false;
     // 쿠나이 그림은 쿠나이보다 위에: 지울 때 쿠나이가 먼저 지워지고 그림이 나중에 지워진다.
     KunaiResources kunaiResources;
     // 던질 때마다 종류에 맞게 새로 만든다. 처음부터 늘 하나 있어서 nullptr일 때가 없다.
@@ -70,11 +78,17 @@ private:
     std::string pendingMap;   // 다 어두워지면 갈 방
     std::string pendingDoor;
     Texture fadeTexture;      // 흰 1칸 그림을 검게 칠해서 화면 전체를 덮는다
-
+    Cutscene cutscene;
+    ForestDialogue forestDialogue;
+    
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
     float cameraX = 0.0f;  // 화면 왼쪽 위의 세계 좌표
     float cameraY = 0.0f;
+    bool dashCamera = false;
+    bool bufferedThrow = false;
+    bool bufferedDash = false;
+    float bufferedAimX = 0.0f, bufferedAimY = 0.0f;
 
     float hitStopRemaining = 0.0f;
     float slowMotionRemaining = 0.0f;  // 완벽 회피 슬로모션 남은 시간 (실제 시간)

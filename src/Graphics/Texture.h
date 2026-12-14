@@ -14,6 +14,8 @@ public:
     Texture& operator=(const Texture&) = delete;
 
     bool Load(ID3D11Device* device, const std::wstring& path);
+    bool LoadRGBA(ID3D11Device* device, UINT w, UINT h, const BYTE* pixels,
+                  const std::wstring& label = L"generated texture");
     void Reset();
 
     ID3D11ShaderResourceView* GetShaderResourceView() const { return shaderResourceView.Get(); }

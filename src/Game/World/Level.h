@@ -60,6 +60,7 @@ public:
 
     // 세계 좌표(픽셀)의 한 점이 막힌 곳 안인지
     bool IsSolidAt(float x, float y) const;
+    bool IsPathBlocked(float x, float y, float endX, float endY) const;
     // 한 점이 막힌 곳 안이면 그 사각형을 알려 준다 (스테이지 바깥이면 바깥 벽 사각형)
     bool FindSolidAt(float x, float y, SolidRect& rect) const;
     // 사각형 [left, right) x [top, bottom)이 막힌 곳과 겹치는지
@@ -81,6 +82,16 @@ public:
     };
     const std::vector<SpawnPoint>& GetEnemySpawns() const { return enemySpawns; }
 
+    // hazard left top right bottom safeX safeY
+    struct Hazard
+    {
+        SolidRect area;
+        float safeX, safeY;
+    };
+    const Hazard* FindHazardAt(float x, float y) const;
+    void UpdatePendulums(float deltaTime);
+    const Hazard* HitPendulum(float x, float y, float halfWidth, float height) const;
+
     // 다른 방으로 가는 문 (맵의 door 줄)
     struct Door
     {
@@ -91,16 +102,28 @@ public:
         std::string targetMap;      // assets/levels 안의 맵 파일 이름
         std::string targetDoor;     // 그 맵의 문 이름
         bool automatic = false;     // exit 줄이면 true: 닿기만 하면 넘어간다
+        bool requiresClear = false; // seal 줄은 마지막 적이 사라지면 열린다
     };
     // 발 위치 (x, y)가 들어 있는 문. 없으면 nullptr
     const Door* FindDoorAt(float x, float y) const;
     const Door* FindDoor(const std::string& name) const;
+    const std::vector<Door>& GetDoors() const { return doors; }
 
     // 화면에 보이는 칸만 그린다. (cameraX, cameraY)는 화면 왼쪽 위의 세계 좌표다.
     void Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
               float screenWidth, float screenHeight) const;
 
 private:
+    struct Pendulum
+    {
+        bool blade;
+        float x, y, length, amplitude, period, phase;
+        float angle = 0.0f;
+        Hazard hit{};
+        void Update(float deltaTime);
+        void Draw(SpriteRenderer& renderer, const Texture& background) const;
+    };
+    std::vector<Pendulum> pendulums;
     bool IsSolidTile(int column, int row) const;  // '#' 칸인지 (그리기용)
     void AddOutsideWalls(std::vector<SolidRect>& out) const;  // 스테이지 바깥 네 면
 
@@ -113,9 +136,20 @@ private:
     float startY = 0.0f;
     std::vector<SpawnPoint> enemySpawns;
     std::vector<Door> doors;
+    std::vector<Hazard> hazards;
 
     Texture tileTexture;  // 2칸: 0 = 속, 1 = 윗면(위가 빈칸인 칸)
     Texture backgroundTexture;
+    struct InkDecal
+    {
+        int index;
+        float x, y, width, height, opacity;
+    };
+    static constexpr const char* inkNames[] = {
+        "wall-splash", "ceiling-drips", "creeping-roots", "puddle", "tiger-claws", "tiger-tracks"
+    };
+    Texture inkTextures[sizeof(inkNames) / sizeof(inkNames[0])];
+    std::vector<InkDecal> inkDecals;
     bool hasBackground = false;
     bool showTiles = false;
 };

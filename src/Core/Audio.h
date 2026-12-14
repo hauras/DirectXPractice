@@ -7,7 +7,7 @@
 
 // 효과음을 불러 두었다가 재생한다. 윈도우에 들어 있는 XAudio2를 쓴다.
 //
-// 모든 소리는 같은 형식(모노, 44.1kHz, 16비트 PCM WAV)이어야 한다.
+// 효과음은 모노, 배경음은 스테레오로 44.1kHz, 16비트 PCM WAV를 쓴다.
 // 형식이 같으면 재생기(소스 보이스)를 미리 몇 개 만들어 두고 돌려 쓸 수 있어서 간단하다.
 // assets/sounds의 파일은 이 형식으로 바꿔서 넣는다.
 //
@@ -30,6 +30,8 @@ public:
 
     // assets\sounds\fileName을 불러온다. 실패하면 InvalidSound.
     SoundId Load(const wchar_t* fileName);
+    bool LoadMusic(const wchar_t* fileName);
+    void SetMusicVolume(float volume);
 
     // 소리를 한 번 재생한다. 같은 소리를 겹쳐 틀어도 된다.
     // volume: 1이 원래 크기. pitch: 1이 원래 높이 (2면 한 옥타브 위, 빨라짐).
@@ -37,6 +39,9 @@ public:
     void Play(SoundId sound, float volume = 1.0f, float pitch = 1.0f, float pitchJitter = 0.05f);
 
 private:
+    IXAudio2SourceVoice* musicVoice = nullptr;
+    float musicVolume = 0.0f;
+    std::vector<BYTE> music;
     static constexpr int VoiceCount = 16;  // 동시에 날 수 있는 소리 수
 
     Microsoft::WRL::ComPtr<IXAudio2> engine;

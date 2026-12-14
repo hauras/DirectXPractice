@@ -70,6 +70,7 @@ void DashEffects::OnDashStart(float feetX, float feetY)
     distanceSincePetal = PetalSpacing;
 
     streak.active = true;
+    streak.foxfire = false;
     streak.finished = false;
     streak.age = 0.0f;
     streak.startX = streak.endX = feetX;
@@ -114,8 +115,9 @@ void DashEffects::OnDashMove(float fromX, float fromY, float toX, float toY,
     }
 }
 
-void DashEffects::OnDashArrive(float feetX, float feetY)
+void DashEffects::OnDashArrive(float feetX, float feetY, bool foxfire)
 {
+    streak.foxfire = foxfire;
     streak.finished = true;
     streak.age = 0.0f;
 
@@ -210,13 +212,34 @@ void DashEffects::DrawBehind(SpriteRenderer& spriteRenderer, const Texture& dash
             // 도착한 뒤에는 0 → 1로 늘어나는 값. 가늘어지고 흐려진다.
             const float fade = streak.finished ? streak.age / StreakLife : 0.0f;
             const float thickness = StreakThickness * (1.0f - 0.8f * fade);
-            SpriteTint tint;
-            tint.opacity = 1.0f - fade;
+            SpriteTint tint{1.0f, 0.44f, 0.71f, 0.65f, 1.0f - fade};
             // 그림은 오른쪽(앞쪽)이 두꺼운 가로 줄이다. 가운데를 축으로 돌므로 가운데에 놓고 돌린다.
             const float centerX = (streak.startX + streak.endX) * 0.5f;
             const float centerY = (streak.startY + streak.endY) * 0.5f;
+            if (streak.foxfire)
+            {
+                const float angle = std::atan2(dy, dx);
+                spriteRenderer.SetAdditive(true);
+                for (float side : {-1.0f, 1.0f})
+                {
+                    const float offset = side * (5 + 15 * fade);
+                    const SpriteTint rose{1.0f, 0.17f, 0.46f, 0.94f, 0.78f * (1 - fade)};
+                    spriteRenderer.Draw(streakTexture, centerX - length * 0.5f - offset * dy / length,
+                                        centerY - thickness + offset * dx / length, length, thickness * 2,
+                                        false, {}, angle + side * 0.035f, rose);
+                }
+                spriteRenderer.SetAdditive(false);
+            }
+            const float aura = thickness * 1.65f;
+            spriteRenderer.Draw(streakTexture, centerX - length * 0.5f, centerY - aura * 0.5f,
+                                length, aura, false, {}, std::atan2(dy, dx),
+                                {0.29f, 0.025f, 0.32f, 1, 0.78f * (1 - fade)});
             spriteRenderer.Draw(streakTexture, centerX - length * 0.5f, centerY - thickness * 0.5f,
                                 length, thickness, false, UvRect{}, std::atan2(dy, dx), tint);
+            const float core = thickness * 0.26f;
+            spriteRenderer.Draw(streakTexture, centerX - length * 0.5f, centerY - core * 0.5f,
+                                length, core, false, {}, std::atan2(dy, dx),
+                                {1, 0.96f, 1, 1, (1 - fade) * (1 - fade)});
         }
     }
 

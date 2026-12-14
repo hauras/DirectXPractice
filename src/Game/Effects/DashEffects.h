@@ -23,7 +23,7 @@ public:
     // uv, flipX, rotation은 지금 그리는 돌진 프레임 그대로 잔상에 쓴다.
     void OnDashMove(float fromX, float fromY, float toX, float toY,
                     bool flipX, const UvRect& uv, float rotation);
-    void OnDashArrive(float feetX, float feetY);
+    void OnDashArrive(float feetX, float feetY, bool foxfire = false);
 
     // 회피: 지금 자리에 흰 잔상 하나를 찍는다. 회피하는 동안 Player가 일정 시간마다 부른다.
     void SpawnDodgeGhost(float feetX, float feetY, bool flipX, const UvRect& uv);
@@ -64,6 +64,7 @@ private:
 
     struct Streak
     {
+        bool foxfire = false;
         bool active = false;
         bool finished = false; // 도착해서 사라지는 중인지
         float startX = 0.0f, startY = 0.0f;
