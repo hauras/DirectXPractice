@@ -1,6 +1,6 @@
 // 1스테이지 방 A: 매화 숲 + 바깥 성문. 배경 assets/backgrounds/stage1/room-a.png (2172x724)
 // 위 칸들은 크기(68x23칸 = 2176x736)와 시작(P)·적(E) 자리만 정한다. 막힌 곳은 아래 rect 줄.
-background assets\backgrounds\stage1\room-a.png
+background assets\backgrounds\fallen\room_a.png
 // 문: 성문(1940~2015) 안에서 W → 방 B 왼쪽 문으로
 door gate 1940 140 2015 253 1977 253 stage1_room_b.txt west
 ....................................................................
@@ -37,3 +37,7 @@ rect 1495 432 2176 506
 rect 1660 356 2176 432
 // 성벽 위, 성문 앞 (윗면 246~262). 왼쪽 돌기둥(1724~1783)은 뒤쪽 배경이라 막지 않는다
 rect 1783 253 2176 356
+
+// Ink decals (left top signed-width height opacity)
+ink puddle 555 505 126 54 .54
+ink ceiling-drips 1198 565 151 75 .71

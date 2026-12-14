@@ -164,9 +164,14 @@
   <ItemGroup>
     <ClCompile Include="src\Game\Characters\CharacterBase.cpp" />
     <ClCompile Include="src\Game\Combat.cpp" />
+    <ClCompile Include="src\Game\Enemies\InkEnemy.cpp" />
+    <ClCompile Include="src\Game\Enemies\InkRaider.cpp" />
     <ClCompile Include="src\Game\Enemies\Crow.cpp" />
     <ClCompile Include="src\Game\Enemies\Enemy.cpp" />
     <ClCompile Include="src\Game\Enemies\ShieldGuardian.cpp" />
+    <ClCompile Include="src\Game\Cinematics\ForestDialogue.cpp" />
+    <ClCompile Include="src\Game\Cinematics\Dialogue.cpp" />
+    <ClCompile Include="src\Game\Cinematics\Cutscene.cpp" />
     <ClCompile Include="src\Game\Game.cpp" />
     <ClCompile Include="src\Game\Effects\PlumBurst.cpp" />
     <ClCompile Include="src\Game\UI\StaminaBar.cpp" />
@@ -182,6 +187,7 @@
     <ClCompile Include="src\Game\Characters\Player.cpp" />
     <ClCompile Include="src\Graphics\Renderer.cpp" />
     <ClCompile Include="src\Graphics\SpriteRenderer.cpp" />
+    <ClCompile Include="src\Graphics\TextRenderer.cpp" />
     <ClCompile Include="src\Graphics\Texture.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -193,9 +199,14 @@
     <ClInclude Include="src\Game\Effects\DashEffects.h" />
     <ClInclude Include="src\Game\Effects\Dust.h" />
     <ClInclude Include="src\Game\Combat.h" />
+    <ClInclude Include="src\Game\Enemies\InkEnemy.h" />
+    <ClInclude Include="src\Game\Enemies\InkRaider.h" />
     <ClInclude Include="src\Game\Enemies\Crow.h" />
     <ClInclude Include="src\Game\Enemies\Enemy.h" />
     <ClInclude Include="src\Game\Enemies\ShieldGuardian.h" />
+    <ClInclude Include="src\Game\Cinematics\ForestDialogue.h" />
+    <ClInclude Include="src\Game\Cinematics\Dialogue.h" />
+    <ClInclude Include="src\Game\Cinematics\Cutscene.h" />
     <ClInclude Include="src\Game\Game.h" />
     <ClInclude Include="src\Game\Effects\PlumBurst.h" />
     <ClInclude Include="src\Game\UI\StaminaBar.h" />
@@ -209,6 +220,7 @@
     <ClInclude Include="src\Graphics\Renderer.h" />
     <ClInclude Include="src\Graphics\SpriteAnimation.h" />
     <ClInclude Include="src\Graphics\SpriteRenderer.h" />
+    <ClInclude Include="src\Graphics\TextRenderer.h" />
     <ClInclude Include="src\Graphics\Texture.h" />
   </ItemGroup>
   <ItemGroup>
@@ -222,6 +234,9 @@
     </CopyFileToFolders>
   </ItemGroup>
   <ItemGroup>
+    <CopyFileToFolders Include="assets\sprites\hero_air_throw.png;assets\sprites\hero_air_slash.png;assets\sprites\hero_blink_out.png;assets\sprites\hero_blink_in.png;assets\sprites\hero_wall_cling.png;assets\sprites\hero_wall_jump.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_idle.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
@@ -237,7 +252,7 @@
     <CopyFileToFolders Include="assets\sprites\hero_jump.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sprites\hero_attack.png">
+    <CopyFileToFolders Include="assets\sprites\hero_attack.png;assets\sprites\hero_special.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_double_jump.png">
@@ -270,6 +285,12 @@
     <CopyFileToFolders Include="assets\sprites\dust.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\ink_spawn.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\dialogue_string.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sounds\enemy_hit_1.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
@@ -285,7 +306,10 @@
     <CopyFileToFolders Include="assets\sounds\hit_heavy.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sounds\slash_1.wav">
+    <CopyFileToFolders Include="assets\sounds\kunai_stick.wav;assets\sounds\kunai_ink.wav;assets\sounds\kunai_blink.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\fortress_ink_chase.wav;assets\sounds\kunai_throw.wav;assets\sounds\slash_1.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sounds\slash_2.wav">
@@ -321,6 +345,15 @@
     <CopyFileToFolders Include="assets\sprites\tile.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_valley.txt;assets\levels\stage1_tower.txt;assets\levels\stage1_cistern.txt;assets\levels\stage1_rampart.txt;assets\levels\stage1_lookout.txt">
+      <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\room-b-valley-corridor.png;assets\backgrounds\stage1\stage1_tower.png;assets\backgrounds\stage1\room-b-rampart-ascent.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\stage1</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\fortress-b\b4-ink-cistern.png;assets\backgrounds\stage1\fortress-b\b5-lookout-arena.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\stage1\fortress-b</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\levels\stage1.txt">
       <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
       <FileType>Document</FileType>
@@ -337,6 +370,18 @@
       <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
       <FileType>Document</FileType>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\portraits\hero_*_v2.png">
+      <DestinationFolders>$(OutDir)assets\sprites\portraits</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\cutscenes\opening\*.png">
+      <DestinationFolders>$(OutDir)assets\cutscenes\opening</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\fallen\*.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\fallen</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\ink\*.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\ink</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\backgrounds\stage1\room-b-long.png">
       <DestinationFolders>$(OutDir)assets\backgrounds\stage1</DestinationFolders>
     </CopyFileToFolders>
@@ -352,6 +397,9 @@
     <CopyFileToFolders Include="assets\sprites\dash_streak.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_spawn_rise.png">
+      <DestinationFolders>$(OutDir)assets\sprites\enemies</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\enemy_grunt_walk.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
@@ -366,6 +414,18 @@
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\ink_claw.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_tiger_*.png;assets\sprites\enemies\ink_painter_*.png;assets\sprites\enemies\ink_disciple_*.png;assets\sprites\enemies\ink_spitter_*.png;assets\sprites\enemies\inkstone.png;assets\sprites\enemies\grunt_recoil.png">
+      <DestinationFolders>$(OutDir)assets\sprites\enemies</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\levels\stage1_tiger.txt;assets\levels\stage1_painter.txt">
+      <DestinationFolders>$(OutDir)assets\levels</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\backgrounds\stage1\stage1_tiger.png;assets\backgrounds\stage1\stage1_painter.png">
+      <DestinationFolders>$(OutDir)assets\backgrounds\stage1</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\enemies\ink_archer_*.png;assets\sprites\enemies\ink_shaman_*.png;assets\sprites\enemies\ink_meokgwi_*.png">
+      <DestinationFolders>$(OutDir)assets\sprites\enemies</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\enemies\ink_guardian_walk.png">
       <DestinationFolders>$(OutDir)assets\sprites\enemies</DestinationFolders>

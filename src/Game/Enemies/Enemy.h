@@ -1,5 +1,6 @@
-﻿#pragma once
+#pragma once
 #include <d3d11.h>
+#include <algorithm>
 #include <memory>
 #include <vector>
 #include "Core/Audio.h"
@@ -9,7 +10,7 @@
 
 class SpriteRenderer;
 
-// 적 한 종류의 그림 묶음. 모두 192칸 4칸짜리, 발 기준점은 (96, 176)으로 맞춰 두었다.
+// 가로 4칸. 칸의 크기는 시트 높이, 발은 아래에서 16px.
 struct EnemySprites
 {
     Texture walk;
@@ -29,7 +30,14 @@ struct EnemyResources
     EnemySprites grunt;     // 졸개 (먹물 그림자 요괴)
     EnemySprites guardian;  // 방패 무사
     EnemySprites crow;      // 먹 까마귀
-    Texture ringTexture;      // 예고 원 (fx_ring.png, 흰 고리. 빨갛게 칠해 쓴다)
+    EnemySprites spitter, disciple, tiger, painter;
+    EnemySprites archer, shaman, meokgwi;
+    Texture arrow, arrowImpact, orb, orbBurst, idleGwi, alertGwi, explodeGwi, burstGwi;
+    Texture aimLine;
+    Texture summon, tigerRise, roar, pounce, slam, charge, wave;
+    Texture inkstone, appear, vanish, phase, paint, stroke, blob, splash;
+    bool LoadInkSprites(ID3D11Device* device, const std::wstring& folder);
+    Texture ringTexture;
     Texture markTexture;
     Audio* audio = nullptr;
     Audio::SoundId hitSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
@@ -79,6 +87,8 @@ public:
     // targetX/Y = 주인공 발. 가까이 앞에 있으면 공격을 시작한다.
     virtual void Update(float deltaTime, float targetX, float targetY);
     virtual void Draw(SpriteRenderer& spriteRenderer) const;
+    void DrawGruntRise(SpriteRenderer& renderer, const Texture& sheet, int frame) const;
+    virtual void DrawEntrance(SpriteRenderer& renderer, float) const { Draw(renderer); }
 
     // 방패: attackerX 쪽에서 온 공격을 막는지. 졸개는 막지 못한다.
     virtual bool BlocksAttackFrom(float /*attackerX*/) const { return false; }
@@ -113,15 +123,21 @@ public:
     void PushOutOf(float left, float top, float right, float bottom);
     // 칼에 맞았다. hit = 몇 타인지 (0~2), attackerX = 때린 쪽 발 x (반대쪽으로 밀려난다).
     // 쌓인 매화 표식이 터진다. 터진 수(0~3)를 돌려준다 (빛·멈칫·흔들림은 Combat이 건다).
-    int TakeHit(int hit, float attackerX);
+    int TakeHit(int hit, float attackerX, bool backAttack = false);
+    bool NeedsFooting() const { return UsesGravity() && IsOnGround(); }
+    void DelayTurn(float duration) { turnLock = duration; }
 
     bool IsDead() const { return health <=0; }
+    float HealthRatio() const { return std::max(0, health) / static_cast<float>(stats.maxHealth); }
+    virtual bool IsBoss() const { return false; }
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
     // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 평타로만 터지므로 그대로 둔다.
     void TakeDamage(int damage, float attackerX);
 
 protected:
+    void DrawCue(SpriteRenderer& renderer, Cue cue, float x, float y, float w, float h,
+                 float rotation = 0, bool flip = false) const;
     Enemy(const EnemyResources& resources, const EnemySprites& sprites, const EnemyStats& stats);
 
     // 자식이 읽는 상태
@@ -151,6 +167,7 @@ protected:
     bool IsAttackReady() const { return attackCooldown <= 0.0f; }
     void StartAttackCooldown() { attackCooldown = stats.attackCooldown; }
     void SetAttackBox(const AttackBox& box) { pendingAttackBox = box; attackBoxPending = true; }
+    void BeginDissolve() { health = 0; }
     void AnimateWalk(float deltaTime) { walkAnimation.Update(deltaTime); }  // 걷기(날기) 그림 넘기기
 
     void PlaySound(Audio::SoundId sound, float volume) const;
@@ -177,13 +194,13 @@ private:
     int health = 0;                 // 생성자에서 stats.maxHealth로 채운다
     SpriteAnimation dissolveAnimation{4, 0.1f, false};
 
-    // 공격: 순찰 → 예고(빨간 원이 줄어든다) → 할퀴기 → 회복 → 순찰
+    // 공격: 순찰 → 예고 → 할퀴기 → 회복 → 순찰
     void UpdatePatrol(float deltaTime, float targetX, float targetY);
     // 쫓아오기 (stats.chaseRange > 0인 적). 주인공 쪽으로 걷는다. 등 뒤면 turnDelay 뒤에 돌아본다
     void UpdateChase(float deltaTime, float targetX);
     float turnTime = 0.0f;  // 주인공이 등 뒤에 있은 시간
+    float turnLock = 0.0f;
     void UpdateAttack(float deltaTime);
-    void DrawWarningRing(SpriteRenderer& spriteRenderer) const;
 
     State state = State::Patrol;
     float stateTime = 0.0f;       // 지금 상태에 들어온 뒤 흐른 시간

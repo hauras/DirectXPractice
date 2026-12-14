@@ -46,8 +46,10 @@ Crow::Crow(const EnemyResources& resources) : Enemy(resources, resources.crow, M
 
 void Crow::UpdateBehavior(float deltaTime, float targetX, float targetY)
 {
+    warningX = targetX;
+    warningY = targetY - PlayerCenterHeight;
     bobTime += deltaTime;
-    AnimateWalk(deltaTime);
+    AnimateWalk(deltaTime * 1.6f);
 
     switch (GetState())
     {
@@ -81,6 +83,21 @@ void Crow::UpdateBehavior(float deltaTime, float targetX, float targetY)
         }
         break;
     }
+}
+
+void Crow::Draw(SpriteRenderer& renderer) const
+{
+    Enemy::Draw(renderer);
+    if (IsDead() || GetState() != State::Windup)
+        return;
+    const float dx = warningX - feetX, dy = warningY - feetY;
+    const float angle = std::atan2(dy, dx);
+    const float length = std::min(120.0f, std::hypot(dx, dy));
+    DrawCue(renderer, Cue::Direction, feetX + std::cos(angle)*length*.5f,
+            feetY + std::sin(angle)*length*.5f, length, 20, angle);
+    const bool diving = GetStateTime() >= stats.windupTime*.5f;
+    DrawCue(renderer, Cue::Glint, feetX + (facingLeft ? -1 : 1)*(diving ? 20.0f : 24.0f),
+            feetY - (diving ? 40.0f : 53.0f), 36, 17);
 }
 
 void Crow::UpdateHover(float deltaTime, float targetX, float targetY)

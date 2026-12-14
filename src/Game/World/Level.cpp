@@ -25,7 +25,10 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
     tiles.clear();
     rectLines.clear();
     doors.clear();
+    hazards.clear();
+    pendulums.clear();
     hasBackground = false;  // 방을 바꿀 때 지난 방 그림이 남지 않게
+    inkDecals.clear();
     std::wstring backgroundPath;
     std::string line;
     while (std::getline(file, line))
@@ -41,6 +44,35 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             continue;
         }
         // "rect 왼쪽 위 오른쪽 아래" 줄은 픽셀 사각형, 나머지는 타일 줄
+        const bool blade = line.compare(0, 6, "blade ") == 0;
+        if (blade || line.compare(0, 5, "ball ") == 0)
+        {
+            Pendulum p{};
+            p.blade = blade;
+            if (sscanf_s(line.c_str() + (blade ? 6 : 5), "%f %f %f %f %f %f %f %f",
+                         &p.x, &p.y, &p.length, &p.amplitude, &p.period, &p.phase,
+                         &p.hit.safeX, &p.hit.safeY) != 8 || p.length <= 40 || p.period <= 0)
+            {
+                fprintf(stderr, "[Level] Bad pendulum: %s\n", line.c_str());
+                return false;
+            }
+            p.Update(0.0f);
+            pendulums.push_back(p);
+            continue;
+        }
+        if (line.compare(0, 7, "hazard ") == 0)
+        {
+            Hazard h{};
+            auto& a = h.area;
+            if (sscanf_s(line.c_str() + 7, "%f %f %f %f %f %f", &a.left, &a.top, &a.right, &a.bottom,
+                         &h.safeX, &h.safeY) != 6 || a.left >= a.right || a.top >= a.bottom)
+            {
+                fprintf(stderr, "[Level] Bad hazard: %s\n", line.c_str());
+                return false;
+            }
+            hazards.push_back(h);
+            continue;
+        }
         if (line.compare(0, 5, "rect ") == 0)
         {
             SolidRect rect;
@@ -53,6 +85,34 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             rectLines.push_back(rect);
             continue;
         }
+        // ink name left top width height opacity. Negative width mirrors in place.
+        if (line.compare(0, 4, "ink ") == 0)
+        {
+            char name[64]{};
+            InkDecal decal{};
+            if (sscanf_s(line.c_str()+4, "%63s %f %f %f %f %f", name, 64u,
+                &decal.x, &decal.y, &decal.width, &decal.height, &decal.opacity) != 6 ||
+                !decal.width || decal.height <= 0 || decal.opacity < 0 || decal.opacity > 1)
+            {
+                fprintf(stderr, "[Level] Bad ink decal: %s\n", line.c_str());
+                return false;
+            }
+            const std::string key(name);
+            const auto it = std::find(std::begin(inkNames), std::end(inkNames), key);
+            if (it == std::end(inkNames))
+            {
+                fprintf(stderr, "[Level] Unknown ink decal: %s\n", name);
+                return false;
+            }
+            decal.index = static_cast<int>(it - std::begin(inkNames));
+            auto& tex = inkTextures[decal.index];
+            if (!tex.GetShaderResourceView() &&
+                !tex.Load(device, GetExecutableDirectory() + L"assets\\backgrounds\\ink\\" +
+                    std::wstring(key.begin(), key.end()) + L".png"))
+                return false;
+            inkDecals.push_back(decal);
+            continue;
+        }
         if (line.compare(0, 11, "background ") == 0)
         {
             const std::string relative = line.substr(11);
@@ -62,7 +122,8 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
         // door 줄과 exit 줄은 모양이 같다. exit는 닿기만 하면 넘어간다.
         const bool isDoor = line.compare(0, 5, "door ") == 0;
         const bool isExit = line.compare(0, 5, "exit ") == 0;
-        if (isDoor || isExit)
+        const bool isSeal = line.compare(0, 5, "seal ") == 0;
+        if (isDoor || isExit || isSeal)
         {
             char name[64] = {};
             char targetMap[128] = {};
@@ -82,6 +143,7 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             door.targetMap = targetMap;
             door.targetDoor = targetDoor;
             door.automatic = isExit;
+            door.requiresClear = isSeal;
             doors.push_back(door);
             continue;
         }
@@ -144,7 +206,9 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
         for (int column = 0; column < static_cast<int>(tiles[row].size()); ++column)
         {
             const char cell = tiles[row][column];
-            if (cell == 'E' || cell == 'G' || cell == 'C')
+            if (cell == 'E' || cell == 'G' || cell == 'C' || cell == 'S' ||
+                cell == 'D' || cell == 'T' || cell == 'F' ||
+                cell == 'A' || cell == 'M' || cell == 'B') // 궁수, 주술사, 먹귀
             {
                 enemySpawns.push_back({(static_cast<float>(column) + 0.5f) * TileSize,
                                        static_cast<float>(row + 1) * TileSize, cell});
@@ -214,6 +278,28 @@ bool Level::FindSolidAt(float x, float y, SolidRect& rect) const
     return false;
 }
 
+bool Level::IsPathBlocked(float x, float y, float endX, float endY) const
+{
+    // 선분의 두 축이 같은 시점에 지형 안에 들어가는지 검사한다.
+    for (const auto& rect : solids)
+    {
+        float enter = 0.0f, leave = 1.0f;
+        const auto clip = [&](float start, float delta, float low, float high)
+        {
+            if (delta == 0.0f)
+                return start >= low && start < high;
+            const float a = (low - start) / delta, b = (high - start) / delta;
+            enter = std::max(enter, std::min(a, b));
+            leave = std::min(leave, std::max(a, b));
+            return enter <= leave;
+        };
+        if (clip(x, endX - x, rect.left, rect.right) &&
+            clip(y, endY - y, rect.top, rect.bottom))
+            return true;
+    }
+    return false;
+}
+
 bool Level::IsSolidAt(float x, float y) const
 {
     SolidRect rect;
@@ -263,6 +349,66 @@ bool Level::OverlapsSolid(float left, float top, float right, float bottom) cons
     return FindOverlap(left, top, right, bottom).hit;
 }
 
+void Level::Pendulum::Update(float deltaTime)
+{
+    constexpr float turn = 6.2831853f;
+    phase = std::fmod(phase + turn * deltaTime / period, turn);
+    angle = amplitude * std::sin(phase);
+    // 칼날의 중심은 사슬이 연결된 축보다 아래에 있다.
+    const float distance = length + (blade ? 21.0f : 0.0f);
+    const float cx = x - std::sin(angle) * distance;
+    const float cy = y + std::cos(angle) * distance;
+    const float w = blade ? 63.0f : 29.0f;
+    const float h = blade ? 20.0f : 29.0f;
+    hit.area = {cx - w, cy - h, cx + w, cy + h};
+}
+
+void Level::UpdatePendulums(float deltaTime)
+{
+    for (auto& p : pendulums)
+        p.Update(deltaTime);
+}
+
+const Level::Hazard* Level::HitPendulum(float x, float y, float halfWidth, float height) const
+{
+    for (const auto& p : pendulums)
+    {
+        const auto& a = p.hit.area;
+        const float dx = x - (a.left + a.right) * 0.5f;
+        const float dy = y - height * 0.5f - (a.top + a.bottom) * 0.5f;
+        const float w = (a.right - a.left) * 0.5f;
+        const float h = (a.bottom - a.top) * 0.5f;
+        if (!p.blade)
+        {
+            const float u = std::max(0.0f, std::abs(dx) - halfWidth);
+            const float v = std::max(0.0f, std::abs(dy) - height * 0.5f);
+            if (u * u + v * v <= w * w)
+                return &p.hit;
+            continue;
+        }
+        // 회전한 칼날과 몸통의 네 축에 투영해 모두 겹칠 때만 맞는다.
+        const float c = std::cos(p.angle), s = std::sin(p.angle);
+        const float ac = std::abs(c), as = std::abs(s);
+        if (std::abs(dx) <= halfWidth + w * ac + h * as &&
+            std::abs(dy) <= height * 0.5f + w * as + h * ac &&
+            std::abs(dx * c + dy * s) <= w + halfWidth * ac + height * 0.5f * as &&
+            std::abs(dy * c - dx * s) <= h + halfWidth * as + height * 0.5f * ac)
+            return &p.hit;
+    }
+    return nullptr;
+}
+
+const Level::Hazard* Level::FindHazardAt(float x, float y) const
+{
+    for (const Hazard& hazard : hazards)
+    {
+        const auto& a = hazard.area;
+        if (x >= a.left && x < a.right && y >= a.top && y <= a.bottom)
+            return &hazard;
+    }
+    return nullptr;
+}
+
 const Level::Door* Level::FindDoorAt(float x, float y) const
 {
     for (const Door& door : doors)
@@ -285,6 +431,61 @@ const Level::Door* Level::FindDoor(const std::string& name) const
         }
     }
     return nullptr;
+}
+
+void Level::Pendulum::Draw(SpriteRenderer& renderer, const Texture& background) const
+{
+    // 원본 배경의 사슬과 추를 UV로 다시 사용한다. 먼저 고정된 그림 자리를 벽돌로 채운다.
+    const float width = static_cast<float>(background.GetWidth());
+    const float height = static_cast<float>(background.GetHeight());
+    const auto uv = [&](float left, float top, float w, float h)
+    {
+        return UvRect{left / width, top / height, w / width, h / height};
+    };
+    const float head = y + length;
+    if (blade)
+    {
+        renderer.Draw(background, x - 14, y, 28, 144, false, uv(x + 24, y, 28, 144));
+        // 양쪽 아치 사이에 같은 높이의 기둥을 이어 붙인다.
+        renderer.Draw(background, x - 80, 445, 48, 80, false, uv(1020, 445, 48, 80));
+        renderer.Draw(background, x + 32, 445, 48, 80, true, uv(1020, 445, 48, 80));
+        renderer.Draw(background, x - 32, 332, 64, 214, false, uv(1164, 332, 64, 214));
+    }
+    else
+    {
+        // 같은 x의 벽을 써서 좌우 등불의 밝기 변화를 유지한다.
+        renderer.Draw(background, x - 12, y, 24, length - 44, true, uv(x - 36, y, 24, length - 44));
+        renderer.Draw(background, x - 46, head - 44, 92, 96, false, uv(x - 46, head + 54, 92, 48));
+    }
+
+    // 각 조각의 중심과 그림을 모두 천장의 고정점 기준으로 회전한다.
+    const float c = std::cos(angle), s = std::sin(angle);
+    const auto part = [&](float u, float v, float w, float h)
+    {
+        const float dx = u + w * 0.5f, dy = v + h * 0.5f;
+        renderer.Draw(background, x + c * dx - s * dy - w * 0.5f, y + s * dx + c * dy - h * 0.5f,
+                      w, h, false, uv(x + u, y + v, w, h), angle);
+    };
+    part(-9, -2, 18, length - 12);
+    if (blade)
+    {
+        // 초승달 외곽을 따라 좌우 날의 높이가 다른 부분을 잘라 그린다.
+        part(-22, length - 20, 44, 69);
+        for (int i = 0; i < 7; ++i)
+        {
+            constexpr float top[] = {1, 5, 7, 6, 3, -3, -12};
+            constexpr float bottom[] = {47, 44, 40, 35, 28, 19, 6};
+            const float offset = 22.0f + i * 8.0f;
+            part(offset, length + top[i], 8, bottom[i] - top[i]);
+            part(-offset - 8, length + top[i], 8, bottom[i] - top[i]);
+        }
+    }
+    else
+    {
+        part(-27, length - 27, 54, 54);
+        part(-39, length - 6, 78, 12);
+        part(-6, length - 39, 12, 78);
+    }
 }
 
 void Level::Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
@@ -313,6 +514,19 @@ void Level::Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
             const UvRect lastColumn{(width - 1.0f) / width, 0.0f, 1.0f / width, 1.0f};
             spriteRenderer.Draw(backgroundTexture, width, 0.0f, GetWidth() - width, GetHeight(), false, lastColumn);
         }
+        for (const auto& ink : inkDecals)
+        {
+            const float w = std::abs(ink.width);
+            if (ink.x + w < cameraX || ink.x > cameraX + screenWidth ||
+                ink.y + ink.height < cameraY || ink.y > cameraY + screenHeight)
+                continue;
+            SpriteTint tint;
+            tint.opacity = ink.opacity;
+            spriteRenderer.Draw(inkTextures[ink.index], ink.x, ink.y, w, ink.height,
+                                ink.width < 0, UvRect{}, 0.f, tint);
+        }
+        for (const auto& p : pendulums)
+            p.Draw(spriteRenderer, backgroundTexture);
         if (!showTiles)
         {
             return;
@@ -360,6 +574,22 @@ void Level::Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
     // 문은 맞춰 보기(F1)일 때만 분홍으로 보여 준다.
     if (hasBackground && showTiles)
     {
+        SpriteTint danger;
+        danger.g = danger.b = 0.1f;
+        danger.fill = 1.0f;
+        danger.opacity = 0.55f;
+        for (const auto& p : pendulums)
+        {
+            const auto& a = p.hit.area;
+            spriteRenderer.Draw(tileTexture, a.left, a.top, a.right - a.left, a.bottom - a.top,
+                                false, inner, p.angle, danger);
+        }
+        for (const auto& h : hazards)
+        {
+            const auto& a = h.area;
+            spriteRenderer.Draw(tileTexture, a.left, a.top, a.right - a.left, a.bottom - a.top,
+                                false, inner, 0.0f, danger);
+        }
         SpriteTint doorTint;
         doorTint.r = 1.0f;
         doorTint.g = 0.4f;

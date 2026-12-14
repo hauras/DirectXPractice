@@ -36,7 +36,8 @@ namespace
         float fillB;
         float fillAmount;  // 0~1
         float opacity;
-        float padding[3];  // 16바이트 단위를 맞추는 빈 칸
+        float enemyRim;
+        float cue, progress;
     };
     static_assert(sizeof(SpriteConstants) % 16 == 0,
                   "Constant buffer size must be a multiple of 16 bytes");
@@ -306,7 +307,8 @@ void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width,
         uv.width, uv.height,
         tint.r, tint.g, tint.b, tint.fill,
         tint.opacity,
-        {0.0f, 0.0f, 0.0f},
+        tint.enemyRim,
+        static_cast<float>(tint.cue), tint.progress,
     };
     context->UpdateSubresource(constantBuffer.Get(), 0, nullptr, &constants, 0, 0);
     context->Draw(6, 0);

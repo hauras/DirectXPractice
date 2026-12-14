@@ -1,5 +1,6 @@
 ﻿#include "Game/Enemies/ShieldGuardian.h"
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -49,6 +50,8 @@ void ShieldGuardian::Update(float deltaTime, float targetX, float targetY)
     Enemy::Update(deltaTime, targetX, targetY);  // 걷기·공격·맞기는 부모가 그대로
     guardBreakTime = std::max(0.0f, guardBreakTime - deltaTime);
     blockTime = std::max(0.0f, blockTime - deltaTime);
+    braced = BlocksAttackFrom(targetX) && std::abs(targetY - feetY) <= 60 &&
+             std::abs(targetX - feetX) <= stats.attackRangeX * GetScale() * 0.8f;
 }
 
 bool ShieldGuardian::BlocksAttackFrom(float attackerX) const
@@ -81,7 +84,7 @@ bool ShieldGuardian::BlockHit(int hit, float attackerX)
 bool ShieldGuardian::GetOverrideFrame(const Texture*& texture, UvRect& uv) const
 {
     // 걷거나 서 있을 때만 막기 그림을 쓴다. 찌르기 예고 중에 막았으면 예고 자세를 그대로 보여 준다.
-    if (blockTime <= 0.0f || GetState() != State::Patrol || IsStaggered())
+    if ((!braced && blockTime <= 0.0f) || GetState() != State::Patrol || IsStaggered())
     {
         return false;
     }

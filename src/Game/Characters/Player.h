@@ -34,6 +34,7 @@ public:
         float directionX = 0.0f;
         float directionY = 0.0f;
         KunaiKind kind = KunaiKind::Normal;
+        bool dashOnStick = false;
     };
     // 이번 프레임에 쿠나이를 놓았으면 요청을 담고 true를 한 번만 돌려준다.
     bool ConsumeThrow(ThrowRequest& request)
@@ -82,6 +83,7 @@ public:
         float right = 0.0f;
         float bottom = 0.0f;
         int hit = 0;
+        const Enemy* backAttackTarget = nullptr;
     };
     // 칼이 맞는 칸이 된 프레임에 한 번만 true. Combat이 적 몸과 겹치는지 본다.
     bool ConsumeAttackBox(AttackBox& box)
@@ -94,6 +96,8 @@ public:
         box = pendingAttackBox;
         return true;
     }
+    void ForgetEnemy(const Enemy* enemy);
+    void BufferDashAttack();
 
     // 돌진이 방금 도착했으면 true를 한 번만 돌려준다. Game이 멈칫·화면 흔들림을 건다.
     bool ConsumeImpact()
@@ -110,6 +114,8 @@ private:
         Run,
         Throw,
         Dash,
+        WallCling,
+        WallJump,
         JumpSquat,  // 뛰기 전 웅크림
         Air,        // 공중 (점프, 돌진이 공중에서 끝남)
         DoubleJump, // 2단 점프
@@ -124,10 +130,13 @@ private:
     void StartThrow(const Input& input, StaminaBar& stamina); // 오른쪽 클릭: 방향·목표·종류를 정하고 Throw 상태로
     void UpdateThrow(const Input& input, float deltaTime, Kunai& kunai); // Throw 상태일 때 매 프레임
     void ReleaseKunai();                             // 던지기 3번 칸에서 쿠나이를 놓음 (던지기 요청을 남김)
-    void StartDash(const Kunai& kunai);              // R 키: 지금 쿠나이 위치를 목표로 Dash 상태로
-    void AimDashAtEnemy(const Enemy& enemy);         // 쿠나이가 박힌 적의 바로 앞(dashEnemySide 쪽)을 도착 지점으로
+    bool StartDash(const Kunai& kunai);
+    bool AimDashAtEnemy(const Enemy& enemy);
+    const Enemy* backTarget = nullptr;
+    float backTime = 0.0f;
+    bool dashAttackQueued = false;
     void UpdateDash(float deltaTime, Kunai& kunai);  // Dash 상태일 때 매 프레임
-    bool TryStartDash(const Input& input, Kunai& kunai); // R 키를 눌렀고 쿠나이가 있으면 멈추고 돌진
+    bool TryStartDash(const Input& input, Kunai& kunai); // R 입력을 예약하고 박힌 뒤 돌진
     int GetDashFrame() const;                        // 돌진 시간에 맞는 시트 칸 (0~3)
     bool TryStartDodge(const Input& input);          // Shift를 눌렀고 쓸 수 있으면 회피 시작
     void UpdateDodge(float deltaTime);               // Dodge 상태일 때 매 프레임
@@ -139,11 +148,27 @@ private:
     Texture dashTexture;
     Texture jumpTexture;
     Texture attackTexture;
+    Texture specialTexture;
+    void DrawSpecial(SpriteRenderer& renderer) const;
     Texture doubleJumpTexture;
+    Texture airThrowTexture, airSlashTexture;
+    Texture blinkOutTexture, blinkInTexture;
+    Texture wallClingTexture, wallJumpTexture;
+    enum class Strike { Combo, Air, Plunge, QuickDraw };
+    Strike strike = Strike::Combo;
+    bool airSlashUsed = false;
+    float quickDrawTime = 0.0f;
+    bool airThrow = false;
+    float wallSide = 0.0f; // 오른쪽 벽 +1, 왼쪽 벽 -1
+    bool wallJumpQueued = false;
+    bool TouchingWall() const;
+    void ClimbWall(float direction, float deltaTime);
+    void StartWallJump();
     
     SpriteAnimation idleAnimation{4, 0.2f};
     SpriteAnimation runAnimation{8, 0.08f};
-    SpriteAnimation throwAnimation{6, 0.05f, false};
+    SpriteAnimation throwAnimation{6, 0.025f, false};
+    bool dashDuringWindup = false;
     // 아래 셋은 칸마다 시간이 달라서 칸은 직접 고르고(GetDashFrame 등) UV만 구한다.
     SpriteAnimation dashAnimation{4, 0.05f, false};
     SpriteAnimation jumpAnimation{6, 0.05f, false};
@@ -176,6 +201,7 @@ private:
     // 띄운 자리에 그대로 남아서 흐려진다. 주인공이 움직여도 따라가지 않는다.
     Texture slashTexture;
     bool slashActive = false;
+    bool quickDrawSlash = false;
     int slashRow = 0;            // 몇 번째 타의 궤적인지 (0~2)
     float slashTime = 0.0f;      // 띄운 뒤 지난 시간
     float slashFeetX = 0.0f;     // 띄운 순간의 발 위치와 방향
@@ -197,6 +223,7 @@ private:
 
     // 효과음 (출처는 assets/sounds/SOURCES.md)
     Audio* audio = nullptr;
+    Audio::SoundId throwSound = Audio::InvalidSound;
     Audio::SoundId slashSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
     // 발소리 3개를 돌아가며 튼다 (덜 기계적으로 들리게)
     Audio::SoundId footstepSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};

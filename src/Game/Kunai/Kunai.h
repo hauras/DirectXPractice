@@ -49,12 +49,14 @@ public:
 
     // (startX, startY)에서 (directionX, directionY) 쪽으로 던진다. 방향 길이는 상관없다.
     void Throw(float startX, float startY, float directionX, float directionY);
+    void ThrowAt(float x, float y, float aimX, float aimY, const Level& level, const EnemyList& enemies);
 
     // 돌진으로 회수할 때, 폭화가 터질 때
     void Remove();
 
-    // 날아가던 쿠나이를 그 자리에 멈춘다. 돌진을 누른 순간 부른다.
-    void Stop();
+    // 비행 중 입력은 이번 투척에만 예약하고, 박힌 뒤 한 번 소비한다.
+    void RequestDash() { dashRequested = IsActive(); }
+    bool ConsumeDashRequest();
 
     void Update(float deltaTime, const Level& level, EnemyList& enemies);
 
@@ -65,8 +67,9 @@ public:
     // 방금 터졌으면 터진 자리를 담고 한 번만 true (Combat이 주변 적에게 피해를 준다)
     virtual bool ConsumeExplosion(float& /*outX*/, float& /*outY*/) { return false; }
 
-    // 날고 있거나 박혀 있으면 true. 돌진은 이때만 쓸 수 있다.
+    // 날고 있거나 박혀 있으면 true.
     bool IsActive() const { return state != State::None; }
+    bool IsFlying() const { return state == State::Flying; }
     bool IsStuck() const { return state == State::Stuck; }
 
     // 쿠나이 가운데 위치
@@ -82,6 +85,7 @@ public:
 
     // 적에게 박혀 그 적을 따라 움직이는 중이면 true. 돌진은 그 적 앞으로 간다.
     bool IsStuckInEnemy() const { return state == State::StuckEnemy; }
+    Enemy* GetStuckEnemy() { return stuckEnemy; }
     const Enemy* GetStuckEnemy() const { return stuckEnemy; }
 
 protected:
@@ -92,7 +96,7 @@ protected:
         enemy.AddMark();
         return true;
     }
-    // 방패를 무시하는지. 보통 쿠나이는 앞에서 던지면 방패에 튕겨 사라진다.
+      // 보통 쿠나이는 방패 정면에 박히지만 표식은 남기지 않는다.
     virtual bool PassesShield() const { return false; }
     virtual void UpdateStuck(float /*deltaTime*/) {}            // 벽이나 적에 박혀 있는 동안 매 프레임
     virtual const Texture& GetSprite() const { return resources.normal; }
@@ -127,6 +131,8 @@ private:
     };
 
     State state = State::None;
+    bool dashRequested = false;
+    bool terrainAim = false;
 
     void UpdateTrailEnd();
     float trailEndX = 0.0f;
@@ -145,7 +151,7 @@ private:
     float surfaceX = 0.0f;
     float surfaceY = 0.0f;
 
-    const Enemy* stuckEnemy = nullptr;  // 박힌 적 (가리키기만 하고 소유하지 않는다)
+    Enemy* stuckEnemy = nullptr;  // 박힌 적 (가리키기만 하고 소유하지 않는다)
     float stickOffsetX = 0.0f;  // 박힌 순간 적의 발에서 쿠나이 가운데까지 거리
     float stickOffsetY = 0.0f;
 };

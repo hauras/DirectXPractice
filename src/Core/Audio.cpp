@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
-#include <iterator>
+#include <utility>
 #include <string>
 #include "Core/Paths.h"
 
@@ -12,19 +12,19 @@
 
 namespace
 {
-    // 모든 소리가 맞춰야 하는 형식: 모노, 44.1kHz, 16비트 PCM
-    constexpr WORD Channels = 1;
+    constexpr WORD EffectChannels = 1;
+    constexpr WORD MusicChannels = 2;
     constexpr DWORD SampleRate = 44100;
     constexpr WORD BitsPerSample = 16;
 
-    WAVEFORMATEX MakeFormat()
+    WAVEFORMATEX MakeFormat(WORD channels)
     {
         WAVEFORMATEX format{};
         format.wFormatTag = WAVE_FORMAT_PCM;
-        format.nChannels = Channels;
+        format.nChannels = channels;
         format.nSamplesPerSec = SampleRate;
         format.wBitsPerSample = BitsPerSample;
-        format.nBlockAlign = static_cast<WORD>(Channels * BitsPerSample / 8);
+        format.nBlockAlign = static_cast<WORD>(channels * BitsPerSample / 8);
         format.nAvgBytesPerSec = SampleRate * format.nBlockAlign;
         return format;
     }
@@ -42,6 +42,8 @@ namespace
 
 Audio::~Audio()
 {
+    if (musicVoice)
+        musicVoice->DestroyVoice();
     // 재생기를 먼저 없애야 소리 데이터(sounds)를 읽는 도중에 지워지지 않는다.
     for (IXAudio2SourceVoice*& voice : voices)
     {
@@ -81,7 +83,7 @@ bool Audio::Initialize()
     }
 
     // 형식이 모두 같으므로 재생기를 미리 만들어 켜 둔다. 재생은 데이터를 넣기만 하면 된다.
-    const WAVEFORMATEX format = MakeFormat();
+    const WAVEFORMATEX format = MakeFormat(EffectChannels);
     for (IXAudio2SourceVoice*& voice : voices)
     {
         result = engine->CreateSourceVoice(&voice, &format);
@@ -97,16 +99,21 @@ bool Audio::Initialize()
     return true;
 }
 
-Audio::SoundId Audio::Load(const wchar_t* fileName)
+static bool ReadWave(const wchar_t* fileName, WORD expectedChannels, std::vector<BYTE>& samples)
 {
     const std::wstring path = GetExecutableDirectory() + L"assets\\sounds\\" + fileName;
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file)
     {
         fprintf(stderr, "[Audio] Failed to open %ls.\n", fileName);
-        return InvalidSound;
+        return false;
     }
-    const std::vector<BYTE> bytes((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    const std::streamoff length = file.tellg();
+    if (length <= 0 || length > XAUDIO2_MAX_BUFFER_BYTES)
+        return false;
+    std::vector<BYTE> bytes(static_cast<size_t>(length));
+    if (!file.seekg(0).read(reinterpret_cast<char*>(bytes.data()), length))
+        return false;
 
     // WAV 파일: "RIFF" 머리 뒤에 "fmt "(형식)와 "data"(소리) 덩어리가 이어진다.
     // 그 사이에 다른 덩어리(LIST 등)가 끼어 있을 수 있으므로 하나씩 건너뛰며 찾는다.
@@ -114,7 +121,7 @@ Audio::SoundId Audio::Load(const wchar_t* fileName)
         std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
     {
         fprintf(stderr, "[Audio] %ls is not a WAV file.\n", fileName);
-        return InvalidSound;
+        return false;
     }
 
     bool formatOk = false;
@@ -137,14 +144,14 @@ Audio::SoundId Audio::Load(const wchar_t* fileName)
             const WORD channels = ReadU16(body + 2);
             const DWORD rate = ReadU32(body + 4);
             const WORD bits = ReadU16(body + 14);
-            formatOk = tag == WAVE_FORMAT_PCM && channels == Channels &&
+            formatOk = tag == WAVE_FORMAT_PCM && channels == expectedChannels &&
                        rate == SampleRate && bits == BitsPerSample;
             if (!formatOk)
             {
-                fprintf(stderr, "[Audio] %ls must be mono 44100Hz 16-bit PCM "
+                fprintf(stderr, "[Audio] %ls must be %u ch 44100Hz 16-bit PCM "
                         "(got tag %u, %u ch, %lu Hz, %u bit).\n",
-                        fileName, tag, channels, static_cast<unsigned long>(rate), bits);
-                return InvalidSound;
+                        fileName, expectedChannels, tag, channels, static_cast<unsigned long>(rate), bits);
+                return false;
             }
         }
         else if (std::memcmp(chunk, "data", 4) == 0)
@@ -157,14 +164,59 @@ Audio::SoundId Audio::Load(const wchar_t* fileName)
         offset += 8 + size + (size & 1);
     }
 
-    if (!formatOk || !data || dataSize == 0)
+    if (!formatOk || !data || dataSize == 0 || dataSize % MakeFormat(expectedChannels).nBlockAlign != 0)
     {
         fprintf(stderr, "[Audio] %ls has no usable fmt/data chunk.\n", fileName);
-        return InvalidSound;
+        return false;
     }
 
-    sounds.emplace_back(data, data + dataSize);
+    samples.assign(data, data + dataSize);
+    return true;
+}
+
+Audio::SoundId Audio::Load(const wchar_t* fileName)
+{
+    std::vector<BYTE> samples;
+    if (!ReadWave(fileName, EffectChannels, samples))
+        return InvalidSound;
+    sounds.push_back(std::move(samples));
     return static_cast<SoundId>(sounds.size() - 1);
+}
+
+bool Audio::LoadMusic(const wchar_t* fileName)
+{
+    std::vector<BYTE> samples;
+    if (!engine || !ReadWave(fileName, MusicChannels, samples))
+        return false;
+    const auto format = MakeFormat(MusicChannels);
+    IXAudio2SourceVoice* next = nullptr;
+    if (FAILED(engine->CreateSourceVoice(&next, &format)))
+        return false;
+    XAUDIO2_BUFFER buffer{};
+    buffer.AudioBytes = static_cast<UINT32>(samples.size());
+    buffer.pAudioData = samples.data();
+    buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
+    if (FAILED(next->SubmitSourceBuffer(&buffer)) ||
+        FAILED(next->SetVolume(musicVolume)) || FAILED(next->Start()))
+    {
+        next->DestroyVoice();
+        return false;
+    }
+    // 새 곡을 준비한 뒤에만 이전 버퍼를 해제한다.
+    if (musicVoice)
+        musicVoice->DestroyVoice();
+    musicVoice = next;
+    music.swap(samples);
+    return true;
+}
+
+void Audio::SetMusicVolume(float volume)
+{
+    musicVolume = volume;
+    if (musicVoice)
+    {
+        musicVoice->SetVolume(volume);
+    }
 }
 
 void Audio::Play(SoundId sound, float volume, float pitch, float pitchJitter)
