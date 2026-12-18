@@ -53,6 +53,7 @@ public:
     // 줄일 때 쓴다: 점 필터로 줄이면 몇 줄마다 한 줄씩 빠져서 들쭉날쭉해진다.
     // 다 그렸으면 false로 돌려 놓는다. Begin은 항상 false(점 필터)로 시작한다.
     void SetSmooth(bool smooth);
+    void SetZoom(float value) { zoom = value; }
 
     // 모든 Draw 위치에 더할 값. 화면 흔들림에 쓴다.
     void SetCameraOffset(float x, float y)
@@ -85,5 +86,6 @@ private:
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
     float cameraOffsetX = 0.0f;
+    float zoom = 1.f;
     float cameraOffsetY = 0.0f;
 };

@@ -169,6 +169,8 @@
     <ClCompile Include="src\Game\Enemies\Crow.cpp" />
     <ClCompile Include="src\Game\Enemies\Enemy.cpp" />
     <ClCompile Include="src\Game\Enemies\ShieldGuardian.cpp" />
+    <ClCompile Include="src\Game\Cinematics\Ending.cpp" />
+    <ClCompile Include="src\Game\Cinematics\PainterIntro.cpp" />
     <ClCompile Include="src\Game\Cinematics\ForestDialogue.cpp" />
     <ClCompile Include="src\Game\Cinematics\Dialogue.cpp" />
     <ClCompile Include="src\Game\Cinematics\Cutscene.cpp" />
@@ -225,6 +227,8 @@
     <ClInclude Include="src\Game\Enemies\Crow.h" />
     <ClInclude Include="src\Game\Enemies\Enemy.h" />
     <ClInclude Include="src\Game\Enemies\ShieldGuardian.h" />
+    <ClInclude Include="src\Game\Cinematics\Ending.h" />
+    <ClInclude Include="src\Game\Cinematics\PainterIntro.h" />
     <ClInclude Include="src\Game\Cinematics\ForestDialogue.h" />
     <ClInclude Include="src\Game\Cinematics\Dialogue.h" />
     <ClInclude Include="src\Game\Cinematics\Cutscene.h" />
@@ -339,6 +343,9 @@
     <CopyFileToFolders Include="assets\sounds\player_hurt.wav;assets\sounds\player_fall.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\painter_final.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sounds\ink_spawn.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
@@ -426,6 +433,12 @@
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\portraits\hero_*_v2.png">
       <DestinationFolders>$(OutDir)assets\sprites\portraits</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\cutscenes\ending\*.png">
+      <DestinationFolders>$(OutDir)assets\cutscenes\ending</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\cutscenes\awakening\*.png">
+      <DestinationFolders>$(OutDir)assets\cutscenes\awakening</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\cutscenes\opening\*.png">
       <DestinationFolders>$(OutDir)assets\cutscenes\opening</DestinationFolders>

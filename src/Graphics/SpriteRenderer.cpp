@@ -300,8 +300,9 @@ void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width,
 
     const SpriteConstants constants = {
         screenWidth, screenHeight,
-        x + cameraOffsetX, y + cameraOffsetY,
-        width, height,
+        (x + cameraOffsetX)*zoom + screenWidth*(1-zoom)*.5f,
+        (y + cameraOffsetY)*zoom + screenHeight*(1-zoom)*.62f,
+        width*zoom, height*zoom,
         flipX ? 1.0f : 0.0f, rotation,
         uv.u, uv.v,
         uv.width, uv.height,

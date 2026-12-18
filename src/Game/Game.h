@@ -7,6 +7,8 @@
 #include "Game/Awakening.h"
 #include "Game/Effects/FadeEffect.h"
 #include "Game/Cinematics/Cutscene.h"
+#include "Game/Cinematics/PainterIntro.h"
+#include "Game/Cinematics/Ending.h"
 #include "Game/Cinematics/ForestDialogue.h"
 #include "Game/Enemies/Enemy.h"
 #include "Game/Kunai/Kunai.h"
@@ -50,6 +52,12 @@ private:
     bool inMenu = true;
     bool paused = false;
     double playTime = 0;
+    RunRecord record;
+    int combo = 0;
+    float comboTime = 0;
+    int HuntProgress() const;
+    bool DoorLocked(const Level::Door& door) const;
+    void RecordCombat(float dt, bool tookDamage);
     float noticeTime = 0, tutorialTime = 0;
     int notice = 0;
     void UpdatePause(const Input& input, float dt);
@@ -77,6 +85,11 @@ private:
     EnemyList enemies;
     float introTime = 0.0f;
     bool inEntrance = false;
+    PainterIntro painterIntro;
+    Ending ending;
+    bool cleared = false;
+    bool clearSaved = false;
+    bool IntroducingPainter() const { return inEntrance && currentMap == "stage1_painter.txt"; }
     // 쿠나이 그림은 쿠나이보다 위에: 지울 때 쿠나이가 먼저 지워지고 그림이 나중에 지워진다.
     KunaiResources kunaiResources;
     // 던질 때마다 종류에 맞게 새로 만든다. 처음부터 늘 하나 있어서 nullptr일 때가 없다.

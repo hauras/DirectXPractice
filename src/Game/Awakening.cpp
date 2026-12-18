@@ -17,8 +17,14 @@ bool Awakening::Initialize(ID3D11Device* device, Audio& output)
 {
     audio = &output;
     chime = audio->Load(L"foxfire.wav");
+    bell = audio->Load(L"foxfire_bell.wav");
     slash = audio->Load(L"hit_heavy.wav");
     return portrait.Load(device, GetExecutableDirectory() + L"assets\\sprites\\hero_awakened_concept.png") &&
+        memory.Load(device, GetExecutableDirectory() + L"assets\\cutscenes\\awakening\\mother.png") &&
+        lines[0].Prepare(device, L"「엄마, 구슬 안에 매화가 피었어!」") &&
+        lines[1].Prepare(device, L"「그래. 엄마의 여우불을 반씩 나눠 담았단다.」") &&
+        lines[2].Prepare(device, L"「무서울 땐 이 구슬을 꼭 쥐렴. 엄마 손처럼.」") &&
+        skipHint.Prepare(device, L"Space   건너뛰기") &&
         title.Prepare(device, L"구미호 각성") &&
         vow.Prepare(device, L"어머니… 이 불꽃으로 봉인을 지킬게요.") &&
         hint.Prepare(device, L"검으로 맞혀 충전   ·   Q  각성   ·   다시 Q  매화 연속 베기") &&
@@ -46,15 +52,18 @@ void Awakening::Activate(Player& player, bool first)
     unlocked = true;
     gauge = 0;
     remaining = Duration;
-    intro = first ? IntroDuration : 0;
+    intro = first ? MemoryDuration + IntroDuration : 0;
     elapsed = 0;
     player.SetAwakened(true);
-    audio->Play(chime, .86f, 1, 0);
+    audio->Play(first ? bell : chime, first ? .55f : .86f, 1, 0);
 }
 
 void Awakening::AdvanceIntro(float dt, bool skip)
 {
+    const bool memoryPlaying = Remembering();
     intro = skip ? 0 : std::max(0.f, intro - dt);
+    if (memoryPlaying && !Remembering())
+        audio->Play(chime, .86f, 1, 0);
 }
 
 bool Awakening::Update(float dt, bool pressed, Player& player, EnemyList& enemies,
@@ -156,11 +165,28 @@ void Awakening::DrawStar(SpriteRenderer& r, const Texture& white) const
 void Awakening::DrawUI(SpriteRenderer& r, const Texture& white, float w, float h) const
 {
     if (!unlocked) return;
+    if (Remembering())
+    {
+        const float t = std::max(0.f, MemoryDuration + IntroDuration - intro);
+        const int index = std::min(LineCount-1, int(t / LineDuration));
+        const float local = t - index * LineDuration;
+        const float alpha = std::min({1.f, t*3, (intro-IntroDuration)*3});
+        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,1});
+        r.Draw(memory,0,0,w,h,false,{},0,{1,1,1,0,alpha});
+        r.Draw(white,0,h*.79f,w,h*.21f,false,{},0,{.04f,.015f,.095f,1,.82f*alpha});
+        const auto& text = lines[index];
+        const float scale = std::min(h/900.f, w*.9f/text.Width());
+        text.Draw(r,(w-text.Width()*scale)*.5f,h*.85f,scale,
+                  static_cast<std::size_t>(local*14),alpha*std::min(1.f,(LineDuration-local)*4));
+        const float hintScale = h/1450.f;
+        skipHint.Draw(r,w*.98f-skipHint.Width()*hintScale,h*.94f,hintScale,512,.72f*alpha);
+        return;
+    }
     if (Presenting())
     {
         const float t = IntroDuration - intro;
         const float alpha = std::min({1.f,t*5,intro*5});
-        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,.89f*alpha});
+        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,std::min(1.f,intro*5)});
         const float height = std::min(h*.64f,w*.36f);
         const float width = height * portrait.GetWidth() / portrait.GetHeight();
         r.SetSmooth(true);

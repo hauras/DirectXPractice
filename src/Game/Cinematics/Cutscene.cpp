@@ -44,9 +44,16 @@ void Cutscene::Update(const Input& input, float deltaTime, Audio& audio)
         }
         return;
     }
-    frames[index].dialogue.UpdateWithSound(deltaTime, audio, typingSound);
+    auto& dialogue = frames[index].dialogue;
     if (input.WasPressed(VK_SPACE))
-        fade.BeginOut(FadeSeconds);
+    {
+        if (dialogue.IsFinished())
+            fade.BeginOut(FadeSeconds);
+        else
+            dialogue.RevealAll();
+    }
+    else
+        dialogue.UpdateWithSound(deltaTime, audio, typingSound);
 }
 
 void Cutscene::Draw(SpriteRenderer& renderer, float width, float height) const

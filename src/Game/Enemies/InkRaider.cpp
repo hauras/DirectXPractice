@@ -92,7 +92,7 @@ void InkRaider::Detonate(float x, float y)
     {
         if (target.get() != this && !target->IsDead() &&
             inside(target->GetFeetX(), target->GetFeetY() - target->GetBodyHeight() * 0.5f))
-            target->TakeDamage(30, feetX);
+            target->TakeDamage(30, feetX, DamageSource::EnemyExplosion);
     }
     PlaySound(resources.guardBreakSound, 0.75f);
     explosion = BurstTime;
