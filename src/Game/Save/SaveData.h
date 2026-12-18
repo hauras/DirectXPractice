@@ -6,6 +6,14 @@ struct RunRecord
     int kills = 0, deaths = 0, bestCombo = 0;
     int courtyard = 0, rampart = 0;
     static constexpr int Goal = 2;
+    // 맵의 "hunt 이름" 줄이 가리키는 처치 수 칸. 모르는 이름이면 nullptr.
+    int* HuntCount(const std::string& key)
+    {
+        if (key == "courtyard") return &courtyard;
+        if (key == "rampart") return &rampart;
+        return nullptr;
+    }
+    const int* HuntCount(const std::string& key) const { return const_cast<RunRecord*>(this)->HuntCount(key); }
 };
 
 struct SaveData

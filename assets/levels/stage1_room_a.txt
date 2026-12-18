@@ -42,3 +42,6 @@ rect 1783 253 2176 356
 // Ink decals (left top signed-width height opacity)
 ink puddle 555 505 126 54 .54
 ink ceiling-drips 1198 565 151 75 .71
+
+// 방 규칙 (World/Level.h 설명 참고)
+music forest

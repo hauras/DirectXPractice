@@ -117,6 +117,30 @@ public:
     struct ShrinePoint { float x = 0, y = 0; };
     const ShrinePoint* Shrine() const { return hasShrine ? &shrine : nullptr; }
 
+    // 방마다 다른 규칙. 코드가 맵 파일 이름을 비교하지 않고 이 값을 본다.
+    //   music forest|fortress|tiger|painter  배경음 (없으면 fortress)
+    //   room awaken                          보스 체력이 절반이 되면 구미호 각성이 열린다
+    //   room finale                          최종 보스 방: 체력 회복, 등장 대사, 엔딩
+    //   hunt courtyard|rampart               요괴를 몇 마리 잡아야 east 문이 열린다 (기록 칸 이름)
+    //   hint dash 왼쪽x 오른쪽x              이 구간에서 "쿠나이 → R 돌진" 안내를 띄운다
+    enum class Music { Forest, Fortress, Tiger, Painter };
+    struct RoomRules
+    {
+        Music music = Music::Fortress;
+        bool awakenTrigger = false;
+        bool finale = false;
+        std::string hunt;  // 비어 있으면 처치 목표 없음
+        struct Span { float left, right; };
+        std::vector<Span> dashHints;
+        bool InDashHint(float x) const
+        {
+            for (const Span& span : dashHints)
+                if (x >= span.left && x < span.right) return true;
+            return false;
+        }
+    };
+    const RoomRules& Rules() const { return rules; }
+
     // 화면에 보이는 칸만 그린다. (cameraX, cameraY)는 화면 왼쪽 위의 세계 좌표다.
     void Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
               float screenWidth, float screenHeight) const;
@@ -148,6 +172,8 @@ private:
     std::vector<Door> doors;
     ShrinePoint shrine;
     bool hasShrine = false;
+    RoomRules rules;
+    bool ParseRule(const std::string& line);  // music·room·hunt·hint 줄이면 읽고 true
     std::vector<Hazard> hazards;
 
     Texture tileTexture;  // 2칸: 0 = 속, 1 = 윗면(위가 빈칸인 칸)

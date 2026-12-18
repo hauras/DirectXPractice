@@ -56,3 +56,6 @@ rect 2270 341 2560 1088
 // Ink decals (left top signed-width height opacity)
 ink puddle 378 913 214 79 .85
 ink tiger-tracks 1619 501 257 57 .88
+
+// 방 규칙 (World/Level.h 설명 참고)
+hunt rampart

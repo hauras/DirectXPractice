@@ -42,8 +42,31 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path,
     return true;
 }
 
+bool Level::ParseRule(const std::string& line)
+{
+    if (line == "music forest")   { rules.music = Music::Forest;   return true; }
+    if (line == "music fortress") { rules.music = Music::Fortress; return true; }
+    if (line == "music tiger")    { rules.music = Music::Tiger;    return true; }
+    if (line == "music painter")  { rules.music = Music::Painter;  return true; }
+    if (line == "room awaken")    { rules.awakenTrigger = true;    return true; }
+    if (line == "room finale")    { rules.finale = true;           return true; }
+    if (line.compare(0, 5, "hunt ") == 0)
+    {
+        rules.hunt = line.substr(5);
+        return true;
+    }
+    RoomRules::Span span{};
+    if (sscanf_s(line.c_str(), "hint dash %f %f", &span.left, &span.right) == 2)
+    {
+        rules.dashHints.push_back(span);
+        return true;
+    }
+    return false;
+}
+
 bool Level::LoadContents(ID3D11Device* device, const std::wstring& path)
 {
+    rules = {};
     if (!tileTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\tile.png"))
     {
         fputs("[Level] Failed to load tile.png.\n", stderr);
@@ -76,6 +99,10 @@ bool Level::LoadContents(ID3D11Device* device, const std::wstring& path)
         }
         // 빈 줄과 "//"로 시작하는 설명 줄은 건너뛴다.
         if (line.empty() || line.compare(0, 2, "//") == 0)
+        {
+            continue;
+        }
+        if (ParseRule(line))
         {
             continue;
         }

@@ -22,6 +22,8 @@ namespace
 
     // 방 바꾸기
     constexpr const char* StartMap = "stage1_room_a.txt";
+    // 저장 형식 1~2에는 각성 기록이 없어서, 이 방에서 저장했으면 각성한 것으로 본다.
+    constexpr const char* LegacyFinaleMap = "stage1_painter.txt";
     constexpr int DoorKey = 'W';         // 문 안에서 누르면 들어간다 (↑도 됨)
     constexpr float FadeOutTime = 0.2f;  // 검게 덮이는 시간 (그동안 게임은 멈춤)
     constexpr float FadeInTime = 0.25f;  // 새 방에서 밝아지는 시간
@@ -110,9 +112,9 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, boo
 
     const bool retry = player.IsDead() && currentMap == mapFile;
     shrine.Reset(restoreShrine || (retry && shrine.Lit() && level.Shrine()));
-    music.EnterRoom(mapFile);
+    music.EnterRoom(level.Rules().music);
     bufferedAwakening = false;
-    const bool painter = mapFile == "stage1_painter.txt";
+    const bool painter = level.Rules().finale;  // 최종 보스 방 (맵의 room finale 줄)
     if (painter)
         ending.Reset();
     awakening.Reset(player, awakening.Unlocked() || painter, painter ? 100 : awakening.Gauge());
@@ -187,9 +189,9 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, boo
 
 int Game::HuntProgress() const
 {
-    if (currentMap == "stage1_courtyard.txt") return record.courtyard;
-    if (currentMap == "stage1_rampart.txt") return record.rampart;
-    return -1;
+    // 맵의 "hunt 이름" 줄이 정한 기록 칸. 처치 목표가 없는 방이면 -1.
+    const int* count = record.HuntCount(level.Rules().hunt);
+    return count ? *count : -1;
 }
 
 bool Game::DoorLocked(const Level::Door& door) const
@@ -215,11 +217,8 @@ void Game::RecordCombat(float dt, bool tookDamage)
         record.bestCombo = std::max(record.bestCombo,combo);
         if (!killed) continue;
         ++record.kills;
-        if (before >= 0)
-        {
-            int& count = currentMap == "stage1_courtyard.txt" ? record.courtyard : record.rampart;
-            count = std::min(RunRecord::Goal,count+1);
-        }
+        if (int* count = record.HuntCount(level.Rules().hunt))
+            *count = std::min(RunRecord::Goal, *count + 1);
     }
     if (tookDamage) combo = 0;
     if (player.IsDead()) ++record.deaths;
@@ -623,7 +622,7 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     if (!player.IsDead())
     {
         awakening.Charge(attack.foxCharge + (hurt.perfectDodge ? 15 : 0));
-        if (!awakening.Unlocked() && currentMap == "stage1_tiger.txt")
+        if (!awakening.Unlocked() && level.Rules().awakenTrigger)
         {
             for (const auto& enemy : enemies)
                 if (enemy->IsBoss() && enemy->HealthRatio() <= .5f)
@@ -704,7 +703,7 @@ bool Game::LoadGame()
     playTime = static_cast<double>(data.playedSeconds);
     cleared = data.cleared;
     record = data.record;
-    const bool legacyPainter = data.version < 3 && map == "stage1_painter.txt";
+    const bool legacyPainter = data.version < 3 && map == LegacyFinaleMap;
     awakening.Reset(player, data.awakened || legacyPainter, legacyPainter ? 100 : data.foxGauge);
     noticeTime = tutorialTime = 0;
     player.ResetSession();
@@ -757,7 +756,7 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         {
             SpriteTint seal;
             seal.g = seal.b = 0.15f;
-            const bool shrineDoor = currentMap == "stage1_painter.txt";
+            const bool shrineDoor = level.Rules().finale;
             if (shrineDoor)
             {
                 seal.fill = 1.f;
@@ -828,9 +827,9 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         {
             const float x = player.GetFeetX();
             const auto* door = player.CanUseDoor() ? level.FindDoorAt(x,player.GetFeetY()) : nullptr;
-            const bool atChasm = currentMap == "stage1_valley.txt" &&
-                ((x >= 575 && x < 800) || (x >= 1760 && x < 1990));
-            const bool bossFight = (currentMap == "stage1_tiger.txt" || currentMap == "stage1_painter.txt") && !enemies.empty();
+            const bool atChasm = level.Rules().InDashHint(x);  // 맵의 hint dash 구간
+            const bool bossFight = std::any_of(enemies.begin(), enemies.end(),
+                                               [](const auto& enemy) { return enemy->IsBoss(); });
             const int hunt = HuntProgress();
             if (hunt >= 0 && (!door || door->automatic || DoorLocked(*door) ||
                               (door->name == entranceDoor && noticeTime > 0)))

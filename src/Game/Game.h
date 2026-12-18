@@ -89,7 +89,7 @@ private:
     Ending ending;
     bool cleared = false;
     bool clearSaved = false;
-    bool IntroducingPainter() const { return inEntrance && currentMap == "stage1_painter.txt"; }
+    bool IntroducingPainter() const { return inEntrance && level.Rules().finale; }
     // 쿠나이 그림은 쿠나이보다 위에: 지울 때 쿠나이가 먼저 지워지고 그림이 나중에 지워진다.
     KunaiResources kunaiResources;
     // 던질 때마다 종류에 맞게 새로 만든다. 처음부터 늘 하나 있어서 nullptr일 때가 없다.

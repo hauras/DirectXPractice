@@ -25,3 +25,7 @@ background assets\backgrounds\fallen\tiger.png
 rect 0 564 1280 736
 door west 62 400 199 570 142 564 stage1_lookout.txt east
 seal east 1080 400 1218 570 1145 564 stage1_painter.txt west
+
+// 방 규칙 (World/Level.h 설명 참고)
+music tiger
+room awaken

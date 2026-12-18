@@ -12,17 +12,17 @@ void GameMusic::Initialize(Audio& output)
             fprintf(stderr, "[Music] Could not preload %ls\n", file);
 }
 
-void GameMusic::EnterRoom(const std::string& room)
+void GameMusic::EnterRoom(Level::Music room)
 {
+    // 곡은 맵 파일의 music 줄이 정한다.
     combatTime = 0;
-    if (room == "stage1_room_a.txt")
-        roomSong = Song::Forest;
-    else if (room == "stage1_tiger.txt")
-        roomSong = Song::Tiger;
-    else if (room == "stage1_painter.txt")
-        roomSong = Song::Painter;
-    else
-        roomSong = Song::Fortress;
+    switch (room)
+    {
+    case Level::Music::Forest:   roomSong = Song::Forest;   break;
+    case Level::Music::Tiger:    roomSong = Song::Tiger;    break;
+    case Level::Music::Painter:  roomSong = Song::Painter;  break;
+    case Level::Music::Fortress: roomSong = Song::Fortress; break;
+    }
 }
 
 void GameMusic::FadeToSilence(float dt)
