@@ -26,14 +26,14 @@ bool CharacterBase::LoadSprite(Texture& texture, ID3D11Device* device, const wch
     return true;
 }
 
-void CharacterBase::DrawFrame(SpriteRenderer& spriteRenderer, const Texture& texture,
+void CharacterBase::DrawFrame(SpriteRenderer& spriteRenderer, const SpriteTint& tint, const Texture& texture,
                               const UvRect& uv, float rotation) const
 {
     // 픽셀아트가 흔들리지 않게 그리는 위치는 정수 픽셀로 맞춘다.
     const float drawX = std::round(feetX - DrawPivotX);
     const float drawY = std::round(feetY - DrawPivotY);
     spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
-    spriteRenderer.Draw(texture, drawX, drawY, DrawSize, DrawSize, facingLeft, uv, rotation);
+    spriteRenderer.Draw(texture, drawX, drawY, DrawSize, DrawSize, facingLeft, uv, rotation, tint);
     spriteRenderer.SetSmooth(false);
 }
 

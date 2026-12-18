@@ -16,7 +16,7 @@ struct UvRect
 
 // 그림에 덧입힐 색과 투명도. 기본값은 그림 그대로다.
 // 잔상(단색 실루엣)이나 서서히 사라지는 이펙트에 쓴다.
-enum class Cue { None, Glint, Claws, Sight, Pool, Brush, Direction, Ember, Blade };
+enum class Cue { None, Glint, Claws, Sight, Pool, Brush, Direction, Ember, Blade, TitleInk, FoxTail };
 struct SpriteTint
 {
     float r = 1.0f;

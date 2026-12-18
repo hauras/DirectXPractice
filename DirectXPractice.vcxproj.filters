@@ -1,6 +1,7 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
+    <Filter Include="src\Game\Enemies\Boss" />
     <Filter Include="src">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
     </Filter>
@@ -27,6 +28,9 @@
     </Filter>
     <Filter Include="src\Game\UI">
       <UniqueIdentifier>{6DB1A7E3-E850-4C86-B26A-A290ECFBD296}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Game\Save">
+      <UniqueIdentifier>{41CDBF20-C901-47B8-B843-1B826C13300F}</UniqueIdentifier>
     </Filter>
     <Filter Include="src\Game\World">
       <UniqueIdentifier>{66FE2B1E-0C74-4914-A567-174A41CD58C7}</UniqueIdentifier>
@@ -73,11 +77,62 @@
     <ClCompile Include="src\Game\Cinematics\Cutscene.cpp">
       <Filter>src\Game\Cinematics</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\Save\SaveManager.cpp">
+      <Filter>src\Game\Save</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Awakening.cpp"><Filter>src\Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\GameMusic.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Characters\FoxAttack.cpp"><Filter>src\Game\Characters</Filter></ClCompile>
+    <ClCompile Include="src\Game\Characters\FoxHair.cpp"><Filter>src\Game\Characters</Filter></ClCompile>
+    <ClCompile Include="src\Game\Characters\PlayerAnimation.cpp">
+      <Filter>src\Game\Characters</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Characters\PlayerCombat.cpp">
+      <Filter>src\Game\Characters</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Characters\PlayerDash.cpp">
+      <Filter>src\Game\Characters</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Characters\PlayerMovement.cpp">
+      <Filter>src\Game\Characters</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemies\EnemyFactory.cpp">
+      <Filter>src\Game\Enemies</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemies\Boss\BossPattern.cpp">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemies\Boss\BossBase.cpp">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemies\Boss\InkPainter.cpp">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\Enemies\Boss\InkTiger.cpp">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\UI\GameHUD.cpp">
+      <Filter>src\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\World\FoxfireShrine.cpp">
+      <Filter>src\Game\World</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\World\Camera2D.cpp">
+      <Filter>src\Game\World</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Game.cpp">
       <Filter>src\Game</Filter>
     </ClCompile>
     <ClCompile Include="src\Game\Effects\PlumBurst.cpp">
       <Filter>src\Game\Effects</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\UI\MainMenu.cpp">
+      <Filter>src\Game\UI</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\UI\HealthBar.cpp">
+      <Filter>src\Game\UI</Filter>
     </ClCompile>
     <ClCompile Include="src\Game\UI\StaminaBar.cpp">
       <Filter>src\Game\UI</Filter>
@@ -85,6 +140,7 @@
     <ClCompile Include="src\Game\World\Level.cpp">
       <Filter>src\Game\World</Filter>
     </ClCompile>
+    <ClCompile Include="src\Game\Kunai\FoxKunai.cpp"><Filter>src\Game\Kunai</Filter></ClCompile>
     <ClCompile Include="src\Game\Kunai\Kunai.cpp">
       <Filter>src\Game\Kunai</Filter>
     </ClCompile>
@@ -150,15 +206,68 @@
     <ClInclude Include="src\Game\Cinematics\Cutscene.h">
       <Filter>src\Game\Cinematics</Filter>
     </ClInclude>
+    <ClInclude Include="src\Game\Save\SaveData.h">
+      <Filter>src\Game\Save</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Save\SaveManager.h">
+      <Filter>src\Game\Save</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Awakening.h"><Filter>src\Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\GameMusic.h">
+      <Filter>src\Game</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Characters\PlayerTuning.h">
+      <Filter>src\Game\Characters</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\EnemyFactory.h">
+      <Filter>src\Game\Enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\InkMove.h">
+      <Filter>src\Game\Enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\EnemyType.h">
+      <Filter>src\Game\Enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\Boss\BossPattern.h">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\Boss\BossBase.h">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\Boss\InkPainter.h">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Enemies\Boss\InkTiger.h">
+      <Filter>src\Game\Enemies\Boss</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Effects\FadeEffect.h">
+      <Filter>src\Game\Effects</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\UI\GameHUD.h">
+      <Filter>src\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\World\FoxfireShrine.h">
+      <Filter>src\Game\World</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\World\Camera2D.h">
+      <Filter>src\Game\World</Filter>
+    </ClInclude>
     <ClInclude Include="src\Game\Game.h">
       <Filter>src\Game</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Effects\PlumBurst.h">
       <Filter>src\Game\Effects</Filter>
     </ClInclude>
+    <ClInclude Include="src\Game\UI\MainMenu.h">
+      <Filter>src\Game\UI</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\UI\HealthBar.h">
+      <Filter>src\Game\UI</Filter>
+    </ClInclude>
     <ClInclude Include="src\Game\UI\StaminaBar.h">
       <Filter>src\Game\UI</Filter>
     </ClInclude>
+    <ClInclude Include="src\Game\Kunai\FoxKunai.h"><Filter>src\Game\Kunai</Filter></ClInclude>
     <ClInclude Include="src\Game\Kunai\Kunai.h">
       <Filter>src\Game\Kunai</Filter>
     </ClInclude>

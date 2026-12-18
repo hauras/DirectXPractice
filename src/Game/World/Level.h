@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "Graphics/Texture.h"
+#include "Game/Enemies/EnemyType.h"
 
 class SpriteRenderer;
 
@@ -46,10 +47,15 @@ public:
 
     Level() = default;
 
+    // 화공의 전투 중에만 나타나는 쿠나이 목표. 매화는 공중 발판, 벼루는 파괴 대상이다.
+    struct Seal { float x, y; bool stone; };
+    std::vector<Seal> seals;
+
     Level(const Level&) = delete;
     Level& operator=(const Level&) = delete;
 
-    bool Load(ID3D11Device* device, const std::wstring& path);
+    bool Load(ID3D11Device* device, const std::wstring& path,
+              const std::string& requiredDoor = {}, bool requireShrine = false);
 
     // 그려진 배경 한 장 (방 전체 크기, 1:1로 왼쪽 위에 붙인다). 있으면 타일 대신 이걸 그린다.
     // 충돌은 맵 파일의 rect 줄을 배경에 그려진 바닥·벽에 맞춰 적는다.
@@ -73,12 +79,12 @@ public:
     float GetStartX() const { return startX; }
     float GetStartY() const { return startY; }
 
-    // 적이 처음 서 있을 발 위치. 맵의 적 칸마다 하나. kind = 그 칸의 글자 (E 졸개, G 방패 무사, C 까마귀)
+    // 적의 발 위치와 생성할 종류
     struct SpawnPoint
     {
         float x = 0.0f;
         float y = 0.0f;
-        char kind = 'E';  // 그 칸의 글자: E 졸개, G 방패 무사, C 까마귀
+        EnemyType kind = EnemyType::Grunt;
     };
     const std::vector<SpawnPoint>& GetEnemySpawns() const { return enemySpawns; }
 
@@ -108,12 +114,16 @@ public:
     const Door* FindDoorAt(float x, float y) const;
     const Door* FindDoor(const std::string& name) const;
     const std::vector<Door>& GetDoors() const { return doors; }
+    struct ShrinePoint { float x = 0, y = 0; };
+    const ShrinePoint* Shrine() const { return hasShrine ? &shrine : nullptr; }
 
     // 화면에 보이는 칸만 그린다. (cameraX, cameraY)는 화면 왼쪽 위의 세계 좌표다.
     void Draw(SpriteRenderer& spriteRenderer, float cameraX, float cameraY,
               float screenWidth, float screenHeight) const;
 
 private:
+    Level& operator=(Level&&) noexcept = default;
+    bool LoadContents(ID3D11Device* device, const std::wstring& path);
     struct Pendulum
     {
         bool blade;
@@ -136,6 +146,8 @@ private:
     float startY = 0.0f;
     std::vector<SpawnPoint> enemySpawns;
     std::vector<Door> doors;
+    ShrinePoint shrine;
+    bool hasShrine = false;
     std::vector<Hazard> hazards;
 
     Texture tileTexture;  // 2칸: 0 = 속, 1 = 윗면(위가 빈칸인 칸)

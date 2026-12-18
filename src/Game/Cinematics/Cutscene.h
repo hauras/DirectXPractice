@@ -1,4 +1,5 @@
 #pragma once
+#include "Game/Effects/FadeEffect.h"
 #include "Graphics/Texture.h"
 #include "Core/Audio.h"
 #include "Game/Cinematics/Dialogue.h"
@@ -36,14 +37,6 @@ private:
     std::size_t count = 0;
     std::size_t index = 0;
 
-    enum class FadeState
-    {
-        FadeIn,
-        Showing,
-        FadeOut,
-    };
-    FadeState fadeState = FadeState::FadeIn;
-
-    float darkness = 1.0f;
-    float fadeSpeed = 2.0f;
+    FadeEffect fade;
+    static constexpr float FadeSeconds = .5f;
 };

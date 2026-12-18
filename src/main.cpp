@@ -50,6 +50,7 @@ namespace
     {
         Renderer* renderer = nullptr;
         Input* input = nullptr;
+        Game* game = nullptr;
     };
 
     // 마우스 창 좌표를 게임 화면 좌표로 바꿔서 넘긴다 (창이 커지거나 검은 띠가 있어도 조준이 맞게).
@@ -94,6 +95,31 @@ namespace
         }
     }
 
+    void ApplyDisplay(HWND hwnd, Game& game, int& appliedWidth)
+    {
+        if (isFullscreen && !game.Fullscreen())
+            ToggleFullscreen(hwnd);
+        if (!isFullscreen && appliedWidth != game.WindowWidth())
+        {
+            if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+            RECT rect{0,0,game.WindowWidth(),game.WindowWidth()*9/16};
+            MONITORINFO monitor{sizeof(MONITORINFO)};
+            if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor) &&
+                AdjustWindowRectEx(&rect, static_cast<DWORD>(GetWindowLongPtrW(hwnd,GWL_STYLE)),
+                                   FALSE, static_cast<DWORD>(GetWindowLongPtrW(hwnd,GWL_EXSTYLE))))
+            {
+                const RECT& area = monitor.rcWork;
+                const int w = rect.right - rect.left, h = rect.bottom - rect.top;
+                const int x = (area.left + area.right - w)/2;
+                const int y = std::max<int>(area.top,(area.top + area.bottom - h)/2);
+                if (SetWindowPos(hwnd,nullptr,x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE))
+                    appliedWidth = game.WindowWidth();
+            }
+        }
+        if (!isFullscreen && game.Fullscreen())
+            ToggleFullscreen(hwnd);
+    }
+
     LRESULT CALLBACK WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
         // Win32는 창에 붙인 포인터를 정수(LONG_PTR)로 돌려주므로 이 변환은 피할 수 없다.
@@ -102,6 +128,16 @@ namespace
 
         switch (message)
         {
+        case WM_GETMINMAXINFO:
+        {
+            // 최대 프리셋의 클라이언트 영역에 제목 표시줄과 창 테두리까지 허용한다.
+            auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
+            RECT outer{0,0,1920,1080};
+            AdjustWindowRect(&outer, WS_OVERLAPPEDWINDOW, FALSE);
+            info->ptMaxTrackSize.x = std::max(info->ptMaxTrackSize.x, outer.right - outer.left);
+            info->ptMaxTrackSize.y = std::max(info->ptMaxTrackSize.y, outer.bottom - outer.top);
+            return 0;
+        }
         case WM_SIZE:
             if (context && wParam != SIZE_MINIMIZED)
             {
@@ -113,6 +149,7 @@ namespace
             if (wParam == FullscreenKey && (lParam & (1 << 30)) == 0)  // 꾹 누를 때 반복은 무시
             {
                 ToggleFullscreen(hwnd);
+                if (context) context->game->SetFullscreen(isFullscreen);
                 return 0;
             }
             if (context)
@@ -126,6 +163,7 @@ namespace
             if (wParam == VK_RETURN && (lParam & (1 << 29)) != 0 && (lParam & (1 << 30)) == 0)
             {
                 ToggleFullscreen(hwnd);
+                if (context) context->game->SetFullscreen(isFullscreen);
                 return 0;
             }
             return DefWindowProcW(hwnd, message, wParam, lParam);
@@ -260,7 +298,8 @@ int main()
     }
 
     Input input;
-    WindowContext windowContext{&renderer, &input};
+    WindowContext windowContext{&renderer, &input, &game};
+    int appliedWidth = ClientWidth;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&windowContext));
     ShowWindow(hwnd, SW_SHOW);
 
@@ -301,6 +340,7 @@ int main()
         constexpr float screenHeight = static_cast<float>(ClientHeight);
 
         game.Update(input, deltaTime, screenWidth, screenHeight);
+        ApplyDisplay(hwnd, game, appliedWidth);
         // "방금 눌림"은 이번 프레임에서 다 썼으므로 지운다.
         input.EndFrame();
 

@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>묵호 · 원혼의 화공</title>
+<style>
+body{margin:0;display:grid;place-content:center;gap:2vh;min-height:100vh;background:#0e0915;color:#c6b5d5;font:14px sans-serif}
+section{width:min(98vw,1260px);aspect-ratio:4;position:relative;background:center bottom/cover;overflow:hidden}
+svg{position:absolute;bottom:4%;width:68%;left:16%;overflow:hidden}
+label{display:flex;gap:1em;justify-content:center}input{accent-color:#a92542;width:45%}
+</style>
+<section style="background-image:url(../backgrounds/stage1/stage1_tiger.png)" data-y="60" aria-label="묵호"></section>
+<section style="background-image:url(../backgrounds/stage1/stage1_painter.png)" data-y="570" aria-label="원혼의 화공"></section>
+<label>보스 체력<input type="range" min="0" max="100" value="75"><output>75%</output></label>
+<script>
+for(const el of document.querySelectorAll('section')){
+el.innerHTML=`<svg viewBox="0 0 2172 380"><image href="boss_hp_ink.png" width="2172" height="724" y="-108"/>
+<svg x="786" y="16" width="600" height="164" viewBox="0 ${el.dataset.y} 1536 ${el.dataset.y==60?500:440}" overflow="hidden"><image href="boss_titles_dark.png" width="1536" height="1024"/></svg>
+<clipPath id="track${el.dataset.y}"><path d="M285 258L294 239H1878L1887 258L1878 278H294Z"/></clipPath>
+<rect y="239" height="39" width="1602" fill="#180e1e" clip-path="url(#track${el.dataset.y})"/></svg>`}
+const slider=document.querySelector('input')
+slider.oninput=()=>{document.querySelector('output').value=slider.value+'%';for(const r of document.querySelectorAll('rect'))r.setAttribute('x',285+16.02*slider.value)}
+slider.oninput()
+</script></html>

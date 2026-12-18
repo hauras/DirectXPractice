@@ -1,0 +1,49 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>산성의 먹물 요괴</title>
+<style>
+body{margin:auto;padding:20px;max-width:1080px;background:#120f1b;color:#efe5fb;font:16px system-ui}header{position:sticky;top:0;z-index:1;background:#120f1bf5;padding:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}button,select{color:inherit;background:#352540;padding:8px 14px;border:1px solid #674d78;border-radius:6px}h2{font-size:18px;margin:20px 0 6px}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(192px,1fr));gap:6px}figure{margin:0;text-align:center;background:linear-gradient(#20182e,#44345c 79%,#1d1629 80%);border-radius:8px}div{width:192px;height:192px;margin:auto;image-rendering:pixelated}figcaption{padding-bottom:12px;font-size:14px}a{color:#dfcbed;text-decoration:none}small{color:#ad9bba}body.light figure{background:#827494}
+</style>
+<header><b>먹물 요괴 · 모션 도감</b><button id="pause">일시 정지</button><button id="next">다음 프레임</button><select id="speed"><option value="1">기본 속도</option><option value=".5">0.5배</option><option value=".25">0.25배</option></select><button onclick="document.body.classList.toggle('light')">배경 전환</button><small>동작 이름을 누르면 PNG 열기</small></header>
+<script>
+const clips=[]
+const demos=[]
+function projectile(name,label,actor,shot,impact){
+ const h=document.createElement('h2');h.textContent=label;document.body.append(h)
+ const canvas=document.createElement('canvas');canvas.width=840;canvas.height=192;canvas.style.cssText='width:100%;max-width:840px;background:linear-gradient(#171427,#322545 91%,#201927 92%)';document.body.append(canvas)
+ const ctx=canvas.getContext('2d')
+ const [body,flight,hit]=[actor,shot,impact].map((key,j)=>{
+ const img=new Image();img.src='../sprites/enemies/ink_'+name+'_'+key+'.png'
+ if(j){const a=document.createElement('a');a.href=img.src;a.textContent=j===1?'비행 PNG':'명중 PNG';a.style.marginRight='24px';canvas.insertAdjacentElement('afterend',a)}
+ return img})
+ canvas.insertAdjacentHTML('afterend','<br>')
+ function draw(img,f,x,y){if(!img.naturalWidth)return;const w=img.width/4,b=img.height;ctx.drawImage(img,f*w,0,w,b,Math.round(x-w/2),Math.round(y-b/2),w,b)}
+ const magic=name==='shaman'
+ demos.push(time=>{
+ const ms=time%2400
+ ctx.clearRect(0,0,840,192)
+ draw(body,ms>1100?0:Math.min(3,Math.floor(ms/(magic?190:160))),734,96)
+ for(let j=0;j<(magic?3:1);j++){
+ const dt=ms-(magic?190*(j+1):320),duration=magic?970:540,y=magic?62+32*j:119
+ if(dt<0)continue
+ if(dt<duration)draw(flight,Math.floor(dt/65)%4,(magic?677:708)-(magic?584:589)*dt/duration,magic?66+(y-66)*dt/duration:y)
+ else if(dt<duration+240)draw(hit,Math.floor((dt-duration)/60),85,y)
+ }
+ })
+}
+projectile('archer','먹물 궁수 · 사격과 명중','shoot','arrow','impact')
+projectile('shaman','먹물 주술사 · 구체 3연발','cast','orb','burst')
+function group(id,title,rows){
+ const h=document.createElement('h2');h.textContent=title;document.body.append(h)
+ const section=document.createElement('section');document.body.append(section)
+ for(const [key,label,ms] of rows){
+ const path='../sprites/enemies/ink_'+id+'_'+key+'.png'
+ const f=document.createElement('figure');f.innerHTML='<div></div><figcaption><a href="'+path+'">'+label+' ↗</a></figcaption>';section.append(f)
+ const el=f.firstChild;el.style.backgroundImage='url('+path+')';clips.push({el,ms})}}
+group('archer','먹물 궁수',[['walk','걷기',145],['shoot','사격',160],['hurt','피격',95],['dissolve','소멸',145]])
+group('shaman','먹물 주술사',[['glide','부유',185],['cast','구체 발사',190],['hurt','피격',100],['dissolve','소멸',160]])
+group('meokgwi','먹귀',[['idle','대기',210],['alert','발견',140],['run','질주',90],['windup','폭발 준비',225],['hurt','피격',95],['dissolve','일반 소멸',145],['explode','자폭',105],['burst','폭발 효과',95]])
+let running=true,t=0,prev=performance.now(),offset=0
+const btn=document.querySelector('#pause'),rate=document.querySelector('#speed')
+function play(v){running=v;btn.textContent=v?'일시 정지':'재생'}
+btn.onclick=()=>play(!running);document.querySelector('#next').onclick=()=>{play(false);offset++}
+function loop(now){if(running)t+=(now-prev)*Number(rate.value);prev=now;for(const render of demos)render(t+offset*60);for(const {el,ms} of clips)el.style.backgroundPosition=(-192*((Math.floor(t/ms)+offset)%4))+'px 0';requestAnimationFrame(loop)}loop(prev)
+</script></html>

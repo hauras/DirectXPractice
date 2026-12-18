@@ -1,11 +1,12 @@
 #pragma once
+#include "Game/Enemies/EnemyType.h"
 #include "Game/Enemies/Enemy.h"
 #include <array>
 
 class InkRaider final : public Enemy
 {
 public:
-    InkRaider(const EnemyResources& resources, char type, const EnemyList& room);
+    InkRaider(const EnemyResources& resources, EnemyType type, const EnemyList& room);
     void Update(float dt, float x, float y) override;
     void Draw(SpriteRenderer& renderer) const override;
 private:
@@ -18,7 +19,7 @@ private:
     bool GetOverrideFrame(const Texture*& texture, UvRect& uv) const override;
     void Launch(int index, float x, float y);
     void Detonate(float x, float y);
-    const char kind;
+    const EnemyType kind;
     const EnemyList& room;
     std::array<Shot, 3> shots{};
     float aimX = 0, aimY = 0;

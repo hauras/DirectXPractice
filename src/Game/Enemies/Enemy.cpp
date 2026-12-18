@@ -137,6 +137,7 @@ void Enemy::PushOutOf(float left, float top, float right, float bottom)
 
 int Enemy::TakeHit(int hit, float attackerX, bool backAttack)
 {
+    if (IsDamageLocked()) return 0;
     if (IsDead())
     {
         return 0;
@@ -155,7 +156,7 @@ int Enemy::TakeHit(int hit, float attackerX, bool backAttack)
 
     // 피해 = 타 피해 + 터진 표식 추가 피해
     const int damage = HitDamage[hit] + MarkBonusDamage[popped];
-    health -= backAttack ? (damage * 3 + 1) / 2 : damage;
+    health -= DamageTaken(backAttack ? (damage * 3 + 1) / 2 : damage, health);
     return popped;
 }
 
@@ -332,12 +333,13 @@ void Enemy::UpdateAttack(float deltaTime)
 
 void Enemy::TakeDamage(int damage, float attackerX)
 {
+    if (IsDamageLocked()) return;
     if (IsDead())
     {
         return;
     }
     ReactToHit(0, attackerX);  // 1타만큼 살짝 멈칫·밀림
-    health -= damage;     
+    health -= DamageTaken(damage, health);
 }
 
 void Enemy::ReactToHit(int hit, float attackerX)
@@ -346,9 +348,9 @@ void Enemy::ReactToHit(int hit, float attackerX)
     PlaySound(resources.hitSounds[nextHitSound], HitSoundVolume);
     nextHitSound = (nextHitSound + 1) % 3;
     // 보스의 공격 예고와 돌진은 일반 연타로 무한히 끊을 수 없다.
-    if (IsBoss() && state != State::Patrol)
+    if (IsBoss())
         return;
-    Stagger(IsBoss() ? 0.16f : HitStaggerTime[hit], IsBoss() ? 0.0f : HitKnockbackSpeed[hit], attackerX);
+    Stagger(HitStaggerTime[hit], HitKnockbackSpeed[hit], attackerX);
 }
 
 void Enemy::Stagger(float time, float knockback, float attackerX)
@@ -457,7 +459,8 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
         bodyTexture == &resources.appear || bodyTexture == &resources.vanish)
         flip = !facingLeft;
     spriteRenderer.SetSmooth(true);  // 정수 배가 아닌 크기로 줄여 그리므로
-    spriteRenderer.Draw(*bodyTexture, x0, y0, size, size, flip, bodyUv, 0.0f, bodyTint);
+    if (!DrawCustomBody(spriteRenderer, bodyTint))
+        spriteRenderer.Draw(*bodyTexture, x0, y0, size, size, flip, bodyUv, 0.0f, bodyTint);
     spriteRenderer.SetSmooth(false);
 
     if (state == State::Windup)
@@ -516,6 +519,7 @@ void Enemy::Draw(SpriteRenderer& spriteRenderer) const
 
 void Enemy::AddMark()
 {
+    if (IsDamageLocked()) return;
     markCount = std::min(MaxMarks, markCount + 1);
     markTime = MarkLifeTime;
 }

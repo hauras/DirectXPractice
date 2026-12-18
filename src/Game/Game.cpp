@@ -7,26 +7,18 @@
 #include "Core/Input.h"
 #include "Core/Paths.h"
 #include "Game/Combat.h"
-#include "Game/Enemies/Crow.h"
-#include "Game/Enemies/InkEnemy.h"
-#include "Game/Enemies/InkRaider.h"
-#include "Game/Enemies/ShieldGuardian.h"
+#include "Game/Enemies/EnemyFactory.h"
+#include "Game/Enemies/Boss/InkPainter.h"
+#include "Game/Enemies/Boss/BossBase.h"
 #include "Graphics/SpriteRenderer.h"
 
 namespace
 {
     // 돌진이 도착한 순간의 손맛: 게임을 아주 잠깐 멈추고(히트스톱) 화면을 흔든다.
     constexpr float HitStopTime = 0.05f;
-    constexpr float ShakeTime = 0.12f;
-    constexpr float ShakeStrength = 4.0f;  // 처음 흔들림 크기 (픽셀). 시간이 지나며 0으로 줄어든다
-
     // 완벽 회피 슬로모션: 이 시간(실제 시간) 동안 게임이 이 비율로 느리게 흐른다.
     constexpr float SlowMotionTime = 0.3f;
     constexpr float SlowMotionScale = 0.3f;
-
-    // 카메라: 캐릭터를 부드럽게 따라간다. 값이 클수록 빨리 따라붙는다.
-    constexpr float CameraFollow = 10.0f;
-    constexpr float CameraFeetRatio = 0.65f;  // 발이 화면 위에서부터 이 비율 높이에 오게 한다
 
     // 방 바꾸기
     constexpr const char* StartMap = "stage1_room_a.txt";
@@ -34,11 +26,6 @@ namespace
     constexpr float FadeOutTime = 0.2f;  // 검게 덮이는 시간 (그동안 게임은 멈춤)
     constexpr float FadeInTime = 0.25f;  // 새 방에서 밝아지는 시간
 
-    float ClampCamera(float value, float levelSize, float screenSize)
-    {
-        // 스테이지 밖이 보이지 않게 자른다. 스테이지가 화면보다 작으면 0에 둔다.
-        return std::max(0.0f, std::min(value, levelSize - screenSize));
-    }
 }
 
 bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidth, float newScreenHeight)
@@ -62,13 +49,33 @@ bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidt
     }
 
     if (!kunaiResources.Load(device) || !plumBurst.Initialize(device) || !stamina.Initialize(device) ||
-        !kunaiSelector.Initialize(device) ||
+        !hud.Initialize(device) || !shrine.Initialize(device, audio) ||
         !fadeTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\ui_white.png"))
     {
         fputs("[Game] Kunai / plum burst / stamina bar initialization failed.\n", stderr);
         return false;
     }
 
+    const wchar_t* hints[] = {L"허공의 벼루를 쿠나이로 두 번 맞혀라", L"벼루에 금이 갔다. 한 번 더!",
+                              L"만물귀묵  ·  매화에 쿠나이를 던지고 R로 올라가라",
+                              L"벼루가 드러났다!  쿠나이로 봉인을 깨라", L"벼루 파괴  ·  지금 공격하라"};
+    for (int i=0; i<5; ++i)
+        if (!painterHints[i].Prepare(device,hints[i])) return false;
+
+    gameAudio = &audio;
+    stickSound = audio.Load(L"kunai_stick.wav");
+    inkStickSound = audio.Load(L"kunai_ink.wav");
+    blinkSound = audio.Load(L"kunai_blink.wav");
+    music.Initialize(audio);
+
+    return awakening.Initialize(device, audio) && menu.Initialize(device, audio);
+}
+
+bool Game::StartNewGame()
+{
+    playTime = 0;
+    awakening.Reset(player, false, 0);
+    Audio& audio = *gameAudio;
     if (!cutscene.Play(device, GetExecutableDirectory() + L"assets\\cutscenes\\opening\\", {
         {L"01-legend.png", L"오래전, 한 화공의 원한이 먹에 깃들었다.\n그의 붓끝에서 태어난 것들은 산을 집어삼켰다."},
         {L"02-seal.png", L"아홉 꼬리를 가진 여우가 자신의 힘을 나누어\n저주받은 먹을 봉인했다."},
@@ -78,38 +85,39 @@ bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidt
     }))
         return false;
 
-    gameAudio = &audio;
     const auto typingSound = audio.Load(L"dialogue_string.wav");
     cutscene.SetTypingSound(typingSound);
     if (!forestDialogue.Prepare(device, audio, typingSound))
         return false;
-    stickSound = audio.Load(L"kunai_stick.wav");
-    inkStickSound = audio.Load(L"kunai_ink.wav");
-    blinkSound = audio.Load(L"kunai_blink.wav");
-    if (!audio.LoadMusic(L"fortress_ink_chase.wav"))
-        fputs("[Game] Background music unavailable.\n", stderr);
 
     // 1스테이지 방 A: 매화 숲 + 바깥 성문. 성문으로 방 B(산성 안)에 간다.
     return LoadRoom(StartMap, "");
 }
 
-bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
+bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, bool restoreShrine)
 {
     const std::wstring path = GetExecutableDirectory() + L"assets\\levels\\" +
                               std::wstring(mapFile.begin(), mapFile.end());
-    if (!level.Load(device, path))
+    if (!level.Load(device, path, doorName, restoreShrine))
     {
         fprintf(stderr, "[Game] Room load failed: %s\n", mapFile.c_str());
         return false;
     }
 
-    // 숲에서는 작게, 성문을 통과하면 같은 곡을 이어서 크게 재생한다.
-    gameAudio->SetMusicVolume(mapFile == StartMap ? 0.18f : 0.36f);
+    const bool retry = player.IsDead() && currentMap == mapFile;
+    shrine.Reset(restoreShrine || (retry && shrine.Lit() && level.Shrine()));
+    music.EnterRoom(mapFile);
+    bufferedAwakening = false;
+    const bool painter = mapFile == "stage1_painter.txt";
+    awakening.Reset(player, awakening.Unlocked() || painter, painter ? 100 : awakening.Gauge());
+    currentMap = mapFile;
+    entranceDoor = doorName;
 
     // 쿠나이를 먼저 새로 (지난 방 적에게 박혀 있었을 수 있으니 적을 지우기 전에), 그다음 적을 새로 세운다.
     // 지난 방 적은 다시 들어오면 되살아난다 (아직 방마다 기억하지 않는다).
     kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
-    bufferedThrow = bufferedDash = dashCamera = false;
+    foxKunai.Reset();
+    bufferedThrow = bufferedDash = false;
     enemies.clear();
     inEntrance = false;
     introTime = 0.0f;
@@ -127,30 +135,9 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
     };
     for (const Level::SpawnPoint& spawn : level.GetEnemySpawns())
     {
-        // 맵 글자로 종류를 고른다. 목록은 Enemy를 가리키므로 자식(방패 무사)도 함께 담긴다.
-        std::unique_ptr<Enemy> enemy;
-        if (spawn.kind == 'G')
-        {
-            enemy = std::make_unique<ShieldGuardian>(enemyResources);
-        }
-        else if (spawn.kind == 'C')
-        {
-            enemy = std::make_unique<Crow>(enemyResources);
-        }
-        else if (spawn.kind == 'A' || spawn.kind == 'M' || spawn.kind == 'B')
-        {
-            enemy = std::make_unique<InkRaider>(enemyResources, spawn.kind, enemies);
-        }
-        else if (spawn.kind == 'S' || spawn.kind == 'D' || spawn.kind == 'T' || spawn.kind == 'F')
-        {
-            enemy = std::make_unique<InkEnemy>(enemyResources, spawn.kind);
-        }
-        else
-        {
-            enemy = std::make_unique<Enemy>(enemyResources);
-        }
+        auto enemy = EnemyFactory::Create(spawn.kind, enemyResources, enemies);
         enemy->SetLevel(&level);  // 없으면 벽·바닥을 모른다 (중력·충돌이 안 걸림)
-        enemy->SetFeetPosition(spawn.x, spawn.kind == 'C' ? spawn.y : spawnY(spawn.x, spawn.y));
+        enemy->SetFeetPosition(spawn.x, spawn.kind == EnemyType::Crow ? spawn.y : spawnY(spawn.x, spawn.y));
         if (enemy->IsBoss())
         {
             const auto* west = level.FindDoor("west");
@@ -162,11 +149,11 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
 
     // 주인공: 문으로 왔으면 그 문의 도착 자리, 아니면 맵의 시작 위치
     const Level::Door* door = doorName.empty() ? nullptr : level.FindDoor(doorName);
-    if (!doorName.empty() && !door)
+    if (shrine.Lit())
     {
-        fprintf(stderr, "[Game] Door '%s' not found in %s. Using start.\n", doorName.c_str(), mapFile.c_str());
+        player.EnterRoom(level.Shrine()->x, level.Shrine()->y);
     }
-    if (door)
+    else if (door)
     {
         player.EnterRoom(door->arriveX, door->arriveY);
     }
@@ -176,17 +163,17 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName)
     }
 
     // 지난 방의 멈춤·흔들림·슬로모션은 끊고, 카메라는 주인공 위치에 바로 맞춘다.
+    if (retry)
+        inEntrance = false;
     hitStopRemaining = 0.0f;
     slowMotionRemaining = 0.0f;
-    shakeRemaining = 0.0f;
-    cameraX = ClampCamera(player.GetFeetX() - screenWidth * 0.5f, level.GetWidth(), screenWidth);
-    cameraY = ClampCamera(player.GetFeetY() - screenHeight * CameraFeetRatio, level.GetHeight(), screenHeight);
+    camera.Snap(player, level, screenWidth, screenHeight);
     return true;
 }
 
 void Game::TryEnterDoor(const Input& input)
 {
-    if (fade != Fade::None)
+    if (fade.Active())
     {
         return;
     }
@@ -203,27 +190,54 @@ void Game::TryEnterDoor(const Input& input)
     }
     pendingMap = door->targetMap;
     pendingDoor = door->targetDoor;
-    fade = Fade::Out;
-    fadeTime = 0.0f;
+    fade.BeginOut(FadeOutTime);
 }
 
 void Game::UpdateFade(float deltaTime)
 {
-    if (fade == Fade::None)
+    const bool switching = fade.FadingOut();
+    if (fade.Update(deltaTime) && switching)
     {
-        return;
+        const bool respawning = player.IsDead();
+        if (!LoadRoom(pendingMap, pendingDoor))
+            fprintf(stderr, "[Game] Staying in current room after failed transition.\n");
+        else if (!respawning)
+            SaveGame();
+        fade.BeginIn(FadeInTime);
     }
-    fadeTime += deltaTime;
-    if (fade == Fade::Out && fadeTime >= FadeOutTime)
+}
+
+void Game::UpdatePause(const Input& input, float dt)
+{
+    const auto action = menu.Update(input, dt);
+    if (action == MainMenu::Action::Resume)
+        paused = false;
+    else if (action == MainMenu::Action::Restart)
     {
-        // 다 어두워졌다: 방을 바꾸고 밝아지기 시작. 못 불러오면 지금 방에 그대로 남는다.
-        LoadRoom(pendingMap, pendingDoor);
-        fade = Fade::In;
-        fadeTime = 0.0f;
+        if (!LoadRoom(currentMap, entranceDoor, shrine.Lit()))
+        {
+            menu.ShowError();
+            return;
+        }
+        player.RestoreHealth();
+        inEntrance = false;
+        fade.BeginIn(FadeInTime);
+        paused = false;
     }
-    else if (fade == Fade::In && fadeTime >= FadeInTime)
+    else if (action == MainMenu::Action::Home)
     {
-        fade = Fade::None;
+        if (!SaveGame())
+        {
+            menu.ShowError();
+            return;
+        }
+        menu.ReturnHome();
+        paused = false;
+        inMenu = true;
+        noticeTime = tutorialTime = 0;
+        player.ResetSession();
+        stamina.Reset();
+        plumBurst.Update(5.f);
     }
 }
 
@@ -231,26 +245,89 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
 {
     screenWidth = newScreenWidth;
     screenHeight = newScreenHeight;
+    camera.SetShakeEnabled(menu.ShakeEnabled());
+    if (inMenu)
+    {
+        music.Update(deltaTime, true, false, false, enemies, 0, 0);
+        const auto action = menu.Update(input, deltaTime);
+        if (action == MainMenu::Action::Quit)
+            PostQuitMessage(0);
+        else if (action == MainMenu::Action::Continue || action == MainMenu::Action::NewGame)
+        {
+            saveManager.SelectSlot(menu.Slot());
+            const bool started = action == MainMenu::Action::Continue ? LoadGame() : StartNewGame();
+            if (started)
+                inMenu = false;
+            else
+                menu.ShowError();
+        }
+        return;
+    }
+    if (paused)
+    {
+        UpdatePause(input,deltaTime);
+        return;
+    }
+    if (input.WasPressed(VK_ESCAPE) && !cutscene.IsPlaying() && !forestDialogue.IsPlaying() &&
+        !player.IsDead() && !fade.Active())
+    {
+        menu.Pause(!inEntrance);
+        paused = true;
+        return;
+    }
+    noticeTime = std::max(0.f,noticeTime-deltaTime);
+    if (!cutscene.IsPlaying() && !forestDialogue.IsPlaying() && !player.IsDead() && !fade.Active() && !inEntrance)
+    {
+        playTime += deltaTime;
+        tutorialTime = std::max(0.f,tutorialTime-deltaTime);
+    }
+    music.Update(deltaTime, cutscene.IsPlaying(), forestDialogue.IsPlaying(),
+                 forestDialogue.IsRising(), enemies, player.GetFeetX(), player.GetFeetY(), awakening.Active());
+    if (awakening.Presenting())
+    {
+        awakening.AdvanceIntro(deltaTime, input.WasPressed(VK_SPACE));
+        return;
+    }
 
     if (cutscene.IsPlaying())
     {
         cutscene.Update(input, deltaTime, *gameAudio);
         if (!cutscene.IsPlaying())
         {
-            fade = Fade::In;
-            fadeTime = 0;
+            fade.BeginIn(FadeInTime);
         }
         return;
     }
     if (forestDialogue.IsPlaying())
     {
-        if (fade == Fade::In)
+        if (fade.Active())
             UpdateFade(deltaTime);
         else
+        {
             forestDialogue.Update(input, deltaTime, *gameAudio);
+            if (!forestDialogue.IsPlaying())
+            {
+                tutorialTime = 28.f;
+                SaveGame();
+            }
+        }
         return;
     }
     
+    if (!fade.Active() && !player.IsDead() && !inEntrance)
+    {
+        if (input.WasPressed(VK_F9))
+        {
+            const double elapsed = playTime;
+            if (LoadGame())
+            {
+                playTime = std::max(playTime, elapsed);
+                return;
+            }
+        }
+        if (input.WasPressed(VK_F5))
+            SaveGame(false);
+    }
     if (input.WasPressed(VK_F1))
     {
         level.SetShowTiles(!level.IsShowingTiles());
@@ -259,22 +336,24 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
     if (inEntrance)
     {
         UpdateFade(deltaTime);
-        if (fade == Fade::None)
+        if (!fade.Active())
         {
             const float oldTime = introTime;
             introTime += deltaTime;
             if ((oldTime < 1.1f && introTime >= 1.1f) || (oldTime < 2.95f && introTime >= 2.95f))
             {
                 enemyResources.audio->Play(enemyResources.guardBreakSound, 0.8f, oldTime < 1.1f ? 0.9f : 0.65f);
-                shakeRemaining = 0.16f;
+                camera.Shake(.16f);
             }
-            if (input.WasPressed(VK_SPACE) || introTime >= InkEnemy::EntranceTime)
+            if (input.WasPressed(VK_SPACE) || introTime >= BossBase::EntranceTime)
                 inEntrance = false;
         }
-        UpdateShake(deltaTime);
+        camera.UpdateShake(deltaTime);
         return;
     }
-    if (fade == Fade::Out)
+    if (!fade.Active() && !player.IsDead() && input.WasPressed('Q'))
+        bufferedAwakening = true;
+    if (fade.FadingOut())
     {
         // 방을 떠나는 중: 게임을 멈추고 화면만 어두워진다.
     }
@@ -284,8 +363,8 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         if (input.WasRightClicked())
         {
             bufferedThrow = true;
-            bufferedAimX = input.GetMouseX() + cameraX;
-            bufferedAimY = input.GetMouseY() + cameraY;
+            bufferedAimX = input.GetMouseX() + camera.X();
+            bufferedAimY = input.GetMouseY() + camera.Y();
         }
         bufferedDash |= input.WasPressed('R');
         if (input.WasLeftClicked())
@@ -307,7 +386,7 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
             Input resumed = input;
             if (bufferedThrow && !input.WasRightClicked())
             {
-                resumed.OnMouseMove(bufferedAimX - cameraX, bufferedAimY - cameraY);
+                resumed.OnMouseMove(bufferedAimX - camera.X(), bufferedAimY - camera.Y());
                 resumed.OnRightButtonDown();
             }
             if (bufferedDash)
@@ -323,20 +402,42 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
     }
 
     // 문은 멈칫(히트스톱) 중에도 본다. 누른 순간이 멈칫 프레임이면 입력을 놓치기 때문.
-    TryEnterDoor(input);
+    if (!player.IsDead())
+        TryEnterDoor(input);
+    else if (awakening.Active())
+        awakening.Reset(player, true, 0);
+    else if (player.DeathFinished() && !fade.Active())
+    {
+        pendingMap = currentMap;
+        pendingDoor = entranceDoor;
+        fade.BeginOut(FadeOutTime);
+    }
     UpdateFade(deltaTime);
-    UpdateShake(deltaTime);
-    UpdateCamera(deltaTime);
+    camera.UpdateShake(deltaTime);
+    camera.Follow(deltaTime, player, level, screenWidth, screenHeight);
 
     // UI는 멈춤·슬로모션과 상관없이 실제 시간으로 움직인다.
-    kunaiSelector.Update(deltaTime, player.GetSelectedKunai(), stamina.GetValue());
+    hud.Update(deltaTime, player.GetSelectedKunai(), stamina.GetValue());
 }
 
 void Game::UpdateWorld(const Input& input, float deltaTime)
 {
-    player.SetCamera(cameraX, cameraY);
+    if (!player.IsDead() && awakening.Update(deltaTime, bufferedAwakening, player, enemies, level, plumBurst))
+        camera.Shake(.15f);
+    bufferedAwakening = false;
+    player.SetCamera(camera.X(), camera.Y());
     level.UpdatePendulums(deltaTime);
     player.Update(input, deltaTime, *kunai, stamina);
+    if (player.IsDead())
+        return;
+    if (const auto* point = level.Shrine())
+    {
+        if (shrine.Update(deltaTime, player.GetFeetX() - point->x, player.GetFeetY() - point->y))
+        {
+            player.RestoreHealth();
+            SaveGame();
+        }
+    }
     const auto* hazard = level.FindHazardAt(player.GetFeetX(), player.GetFeetY());
     if (!hazard)
         hazard = level.HitPendulum(player.GetFeetX(), player.GetFeetY(),
@@ -345,20 +446,22 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     {
         player.EnterRoom(hazard->safeX, hazard->safeY);
         kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
-        shakeRemaining = ShakeTime;
-        cameraX = ClampCamera(hazard->safeX - screenWidth * 0.5f, level.GetWidth(), screenWidth);
-        cameraY = ClampCamera(hazard->safeY - screenHeight * CameraFeetRatio, level.GetHeight(), screenHeight);
+        foxKunai.Reset();
+        camera.Snap(player, level, screenWidth, screenHeight);
+        camera.Shake();
         return;
     }
 
     // 주인공이 쿠나이를 놓았으면 종류에 맞는 쿠나이를 새로 만들어 던진다.
-    // 지난 쿠나이는 unique_ptr이 지운다. player.Update가 끝난 뒤라 안전하다.
+    // 중앙 쿠나이만 돌진에 사용하고, 이전 각성 투척의 후속 공격은 유지한다.
     Player::ThrowRequest request;
     if (player.ConsumeThrow(request))
     {
-        kunai = CreateKunai(request.kind, kunaiResources);
+        foxKunai.Retire(std::move(kunai));
+        kunai = CreateKunai(request.kind, kunaiResources, request.awakened);
         kunai->ThrowAt(request.startX, request.startY, request.startX + request.directionX,
                        request.startY + request.directionY, level, enemies);
+        foxKunai.Spread(*kunai, kunaiResources);
         if (request.dashOnStick)
             kunai->RequestDash();
     }
@@ -369,11 +472,23 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
         enemy->Update(deltaTime, player.GetFeetX(), player.GetFeetY());
     }
     RemoveGoneEnemies();
+    // 순회가 끝난 뒤 소환수를 추가한다. 방을 나갈 때 남을 보스 포인터는 저장하지 않는다.
+    InkPainter* painter = nullptr;
+    for (const auto& e : enemies)
+        if (e->IsBoss()) { painter = dynamic_cast<InkPainter*>(e.get()); break; }
+    if (painter) painter->SyncArena(level,enemies,player.GetFeetY());
 
     plumBurst.Update(deltaTime);
     stamina.Update(deltaTime);
     const bool wasFlying = kunai->IsFlying();
-    kunai->Update(deltaTime, level, enemies);
+    const auto foxHit = foxKunai.Update(*kunai, deltaTime, level, enemies, plumBurst);
+    if (wasFlying && painter && kunai->HitStone())
+    {
+        painter->BreakStone(level);
+        plumBurst.Spawn(kunai->GetSurfaceX(),kunai->GetSurfaceY(),2);
+        kunai->Remove();
+        camera.Shake(.12f);
+    }
     if (wasFlying && kunai->IsStuck())
         gameAudio->Play(stickSound, 0.88f);
     else if (wasFlying && kunai->IsStuckInEnemy())
@@ -385,19 +500,34 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     const Combat::HitFeedback attack = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
     const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies, stamina);
     const Combat::HitFeedback blast = Combat::ResolveKunaiExplosion(*kunai, enemies, plumBurst);
-    hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop, blast.hitStop});
-    shakeRemaining = std::max({shakeRemaining, attack.shake, hurt.shake, blast.shake});
+    hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop, blast.hitStop, foxHit.hitStop});
+    camera.Shake(std::max({attack.shake, hurt.shake, blast.shake, foxHit.shake}));
     if (hurt.perfectDodge)
     {
         slowMotionRemaining = SlowMotionTime;
     }
 
+    if (!player.IsDead())
+    {
+        awakening.Charge(attack.foxCharge + (hurt.perfectDodge ? 15 : 0));
+        if (!awakening.Unlocked() && currentMap == "stage1_tiger.txt")
+        {
+            for (const auto& enemy : enemies)
+                if (enemy->IsBoss() && enemy->HealthRatio() <= .5f)
+                {
+                    awakening.Activate(player, true);
+                    SaveGame();
+                    break;
+                }
+        }
+    }
+
     if (player.ConsumeImpact())
     {
-        dashCamera = true;
+        camera.FollowDash();
         gameAudio->Play(blinkSound, 0.78f);
         hitStopRemaining = std::max(hitStopRemaining, HitStopTime);
-        shakeRemaining = std::max(shakeRemaining, ShakeTime);
+        camera.Shake();
     }
 }
 
@@ -409,6 +539,7 @@ void Game::RemoveGoneEnemies()
         if ((*it)->IsGone())
         {
             kunai->ForgetEnemy(it->get());  // erase 전에: 이 적에 박힌 쿠나이도 없앤다
+            foxKunai.ForgetEnemy(it->get());
             player.ForgetEnemy(it->get());
             it = enemies.erase(it);        // 빼고, 그 다음 적을 받는다
         }
@@ -419,40 +550,60 @@ void Game::RemoveGoneEnemies()
     }
 }
 
-void Game::UpdateShake(float deltaTime)
+bool Game::SaveGame(bool automatic)
 {
-    // 흔들림은 남은 시간에 비례해 점점 약해진다. 픽셀아트라 정수 픽셀로만 흔든다.
-    shakeX = 0.0f;
-    shakeY = 0.0f;
-    if (shakeRemaining > 0.0f)
-    {
-        const float strength = ShakeStrength * (shakeRemaining / ShakeTime);
-        shakeX = std::round(shakeDirection(shakeRandom) * strength);
-        shakeY = std::round(shakeDirection(shakeRandom) * strength);
-        shakeRemaining -= deltaTime;
-    }
+    SaveData data;
+    data.playedSeconds = static_cast<long long>(playTime);
+
+    data.mapName = currentMap;
+    data.awakened = awakening.Unlocked();
+    data.foxGauge = awakening.Active() ? 100 : awakening.Gauge();
+    data.entranceDoor = entranceDoor;
+    data.shrineActivated = shrine.Lit();
+    data.openingWatched = !cutscene.IsPlaying();
+
+    noticeTime = 2.f;
+    notice = automatic ? 0 : 1;
+    if (saveManager.Save(data))
+        return true;
+    notice = 2;
+    fputs("[Game] Failed to write save.txt\n", stderr);
+    return false;
 }
 
-void Game::UpdateCamera(float deltaTime)
+bool Game::LoadGame()
 {
-    // 카메라는 캐릭터 쪽으로 남은 거리의 일정 비율씩 다가간다. 빠른 돌진 뒤에도 부드럽게 따라붙는다.
-    const float targetX = ClampCamera(player.GetFeetX() - screenWidth * 0.5f, level.GetWidth(), screenWidth);
-    const float targetY = ClampCamera(player.GetFeetY() - screenHeight * CameraFeetRatio,
-                                      level.GetHeight(), screenHeight);
-    const float follow = dashCamera ? 0.80f : std::min(1.0f, CameraFollow * deltaTime);
-    cameraX += (targetX - cameraX) * follow;
-    cameraY += (targetY - cameraY) * follow;
-    if (dashCamera)
-    {
-        // 화면 폭보다 긴 이동에서도 도착 지점과 주변 지형을 즉시 보여 준다.
-        cameraX = std::max(targetX - 0.14f * screenWidth, std::min(cameraX, targetX + 0.14f * screenWidth));
-        cameraY = std::max(targetY - 0.12f * screenHeight, std::min(cameraY, targetY + 0.12f * screenHeight));
-        dashCamera = false;
-    }
+    SaveData data;
+    if (!saveManager.Load(data) || !data.openingWatched)
+        return false;
+
+    // 저장 파일로 맵 폴더 밖의 경로나 임의 파일을 열지 않는다.
+    const auto& map = data.mapName;
+    if (map.size() <= 11 || map.compare(0, 7, "stage1_") != 0 ||
+        map.compare(map.size() - 4, 4, ".txt") != 0 ||
+        map.substr(7, map.size() - 11).find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos)
+        return false;
+    if (!LoadRoom(map, data.entranceDoor, data.shrineActivated))
+        return false;
+
+    playTime = static_cast<double>(data.playedSeconds);
+    const bool legacyPainter = data.version < 3 && map == "stage1_painter.txt";
+    awakening.Reset(player, data.awakened || legacyPainter, legacyPainter ? 100 : data.foxGauge);
+    noticeTime = tutorialTime = 0;
+    player.ResetSession();
+    stamina.Reset();
+    fade.BeginIn(FadeInTime);
+    return true;
 }
 
 void Game::Draw(SpriteRenderer& spriteRenderer) const
 {
+    if (inMenu)
+    {
+        spriteRenderer.SetCameraOffset(0,0);
+        menu.Draw(spriteRenderer, fadeTexture);
+        return;
+    }
     if (cutscene.IsPlaying())
     {
         cutscene.Draw(spriteRenderer, screenWidth, screenHeight);
@@ -460,13 +611,15 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
     }
     
     // 세계 좌표 - 카메라 = 화면 좌표. 픽셀아트가 흔들리지 않게 정수 픽셀로 맞춘다.
-    spriteRenderer.SetCameraOffset(std::round(-cameraX) + shakeX, std::round(-cameraY) + shakeY);
-    level.Draw(spriteRenderer, cameraX, cameraY, screenWidth, screenHeight);
+    camera.Apply(spriteRenderer);
+    level.Draw(spriteRenderer, camera.X(), camera.Y(), screenWidth, screenHeight);
+    if (const auto* point = level.Shrine())
+        shrine.Draw(spriteRenderer, point->x, point->y);
     if (inEntrance)
     {
-        const float dim = std::min(1.0f, (InkEnemy::EntranceTime - introTime) / 0.6f);
+        const float dim = std::min(1.0f, (BossBase::EntranceTime - introTime) / 0.6f);
         const SpriteTint dusk{0.04f, 0.01f, 0.1f, 1, 0.42f * dim};
-        spriteRenderer.Draw(fadeTexture, cameraX - 12, cameraY - 12, screenWidth + 24, screenHeight + 24,
+        spriteRenderer.Draw(fadeTexture, camera.X() - 12, camera.Y() - 12, screenWidth + 24, screenHeight + 24,
                             false, {}, 0, dusk);
     }
     for (const auto& door : level.GetDoors())
@@ -496,7 +649,10 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         else
             enemy->Draw(spriteRenderer);
     }
+    awakening.DrawTails(spriteRenderer, fadeTexture, player);
     player.Draw(spriteRenderer);
+    awakening.DrawStar(spriteRenderer, fadeTexture);
+    foxKunai.Draw(spriteRenderer, fadeTexture, kunaiResources, enemies, level);
     kunai->Draw(spriteRenderer);      // 캐릭터 앞에 보이게
     plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
 
@@ -509,37 +665,31 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         SpriteTint bars;
         bars.r = bars.g = bars.b = 0;
         bars.fill = 1;
-        const float h = 70 * std::min(1.0f, (InkEnemy::EntranceTime - introTime) / 0.35f);
+        const float h = 70 * std::min(1.0f, (BossBase::EntranceTime - introTime) / 0.35f);
         spriteRenderer.Draw(fadeTexture, 0, 0, screenWidth, h, false, {}, 0, bars);
         spriteRenderer.Draw(fadeTexture, 0, screenHeight - h, screenWidth, h, false, {}, 0, bars);
     }
-    else
+    else if (!paused)
     {
-        stamina.Draw(spriteRenderer);
-        kunaiSelector.Draw(spriteRenderer, kunaiResources, screenHeight);
-        for (const auto& enemy : enemies)
+        hud.Draw(spriteRenderer, fadeTexture, screenWidth, screenHeight, stamina, kunaiResources, enemies, player.GetHealthRatio(), player.IsAwakened());
+        for (const auto& e : enemies)
         {
-            if (!enemy->IsBoss() || enemy->IsDead())
-                continue;
-            const float width = screenWidth * 0.48f;
-            const float x = (screenWidth - width) * 0.5f;
-            SpriteTint bar{0.12f, 0.05f, 0.18f, 1, 1};
-            spriteRenderer.Draw(fadeTexture, x - 3, screenHeight - 39, width + 6, 15, false, {}, 0, bar);
-            bar = {0.87f, 0.18f, 0.33f, 1, 1};
-            spriteRenderer.Draw(fadeTexture, x, screenHeight - 36, width * enemy->HealthRatio(), 9, false, {}, 0, bar);
+            const auto* painter = dynamic_cast<const InkPainter*>(e.get());
+            if (!painter || painter->Hint()<0) continue;
+            const auto& hint = painterHints[painter->Hint()];
+            const float width = hint.Width()*.68f;
+            spriteRenderer.Draw(fadeTexture,(screenWidth-width)*.5f-16,screenHeight-99,width+32,34,
+                                false,{},0,{.05f,.01f,.09f,1,.85f});
+            hint.Draw(spriteRenderer,(screenWidth-width)*.5f,screenHeight-97,.68f,512,1);
         }
+        const int tip = tutorialTime > 0 && !player.IsDead() ? int((28.f-tutorialTime)/4.f) : -1;
+        menu.DrawNotice(spriteRenderer,fadeTexture,notice,noticeTime,tip);
+        if (!player.IsDead())
+            awakening.DrawUI(spriteRenderer, fadeTexture, screenWidth, screenHeight);
     }
 
     // 방 바꾸기: 화면 전체를 검게 덮는다 (UI까지 덮는다).
-    float darkness = 0.0f;
-    if (fade == Fade::Out)
-    {
-        darkness = std::min(1.0f, fadeTime / FadeOutTime);
-    }
-    else if (fade == Fade::In)
-    {
-        darkness = 1.0f - std::min(1.0f, fadeTime / FadeInTime);
-    }
+    const float darkness = fade.Darkness();
     if (darkness > 0.0f)
     {
         SpriteTint black;
@@ -550,4 +700,6 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         black.opacity = darkness;
         spriteRenderer.Draw(fadeTexture, 0.0f, 0.0f, screenWidth, screenHeight, false, UvRect{}, 0.0f, black);
     }
+    if (paused)
+        menu.Draw(spriteRenderer,fadeTexture);
 }

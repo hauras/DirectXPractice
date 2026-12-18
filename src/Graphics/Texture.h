@@ -10,6 +10,8 @@ class Texture
 public:
     Texture() = default;
 
+    Texture(Texture&&) noexcept = default;
+    Texture& operator=(Texture&&) noexcept = default;
     Texture(const Texture&) = delete;
     Texture& operator=(const Texture&) = delete;
 

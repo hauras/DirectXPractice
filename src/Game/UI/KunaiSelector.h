@@ -17,7 +17,7 @@ public:
     void Update(float deltaTime, KunaiKind selected, float stamina);
 
     // 화면 좌표로 그린다 (카메라·흔들림을 안 탄다). 쿠나이 그림은 쿠나이와 같은 것을 빌려 쓴다.
-    void Draw(SpriteRenderer& spriteRenderer, const KunaiResources& kunaiResources, float screenHeight) const;
+    void Draw(SpriteRenderer& spriteRenderer, const KunaiResources& kunaiResources, float screenHeight, bool awakened = false) const;
 
 private:
     Texture whiteTexture;

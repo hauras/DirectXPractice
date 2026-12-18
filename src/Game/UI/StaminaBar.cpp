@@ -8,7 +8,7 @@ namespace
 {
     // 화면에서 틀을 둘 자리 (왼쪽 위)
     constexpr float BarX = 24.0f;
-    constexpr float BarY = 20.0f;
+    constexpr float BarY = 75.0f;
     constexpr float FrameWidth = 500.0f;
     constexpr float FrameHeight = 50.0f;
 

@@ -6,6 +6,7 @@ struct ID3D11Device;
 class SpriteRenderer;
 class Texture;
 struct UvRect;
+struct SpriteTint;
 
 // 주인공과 적이 모두 쓰는 것만 모은 부모 (위치·방향·충돌·중력·그리기).
 // 입력, 쿠나이, 순찰처럼 한쪽만 쓰는 건 자식에 둔다.
@@ -53,7 +54,7 @@ protected:
 
     // 시트의 한 칸을 지금 발 위치에 맞춰 그린다. 왼쪽을 보면 좌우를 뒤집는다.
     // rotation은 칸 가운데를 중심으로 돌리는 각도(라디안).
-    void DrawFrame(SpriteRenderer& spriteRenderer, const Texture& texture,
+    void DrawFrame(SpriteRenderer& spriteRenderer, const SpriteTint& tint, const Texture& texture,
                    const UvRect& uv, float rotation = 0.0f) const;
 
     struct MoveResult

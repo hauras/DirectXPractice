@@ -10,15 +10,15 @@ namespace
     constexpr float ImpactTime = 0.22f;
     UvRect Frame(int n) { return {0.25f * std::min(n, 3), 0, 0.25f, 1}; }
 
-    EnemyStats RaiderStats(char kind)
+    EnemyStats RaiderStats(EnemyType kind)
     {
         EnemyStats s;
-        s.maxHealth = kind == 'B' ? 10 : kind == 'M' ? 40 : 25;
-        s.walkSpeed = kind == 'B' ? 320.0f : 52.0f;
-        s.windupTime = kind == 'B' ? 0.90f : 0.68f;
-        s.attackCooldown = kind == 'M' ? 1.8f : 1.3f;
+        s.maxHealth = kind == EnemyType::Bomber ? 10 : kind == EnemyType::Shaman ? 40 : 25;
+        s.walkSpeed = kind == EnemyType::Bomber ? 320.0f : 52.0f;
+        s.windupTime = kind == EnemyType::Bomber ? 0.90f : 0.68f;
+        s.attackCooldown = kind == EnemyType::Shaman ? 1.8f : 1.3f;
         s.attackRangeX = 0.0f;  // 부모 순찰이 할퀴기 예고를 시작하지 않게 (공격은 InkRaider가 고른다)
-        if (kind == 'B')
+        if (kind == EnemyType::Bomber)
         {
             s.bodyHalfWidth = 32;
             s.bodyHeight = 57;
@@ -28,17 +28,17 @@ namespace
     }
 }
 
-InkRaider::InkRaider(const EnemyResources& r, char type, const EnemyList& list)
-    : Enemy(r, type == 'A' ? r.archer : type == 'M' ? r.shaman : r.meokgwi, RaiderStats(type)),
+InkRaider::InkRaider(const EnemyResources& r, EnemyType type, const EnemyList& list)
+    : Enemy(r, type == EnemyType::Archer ? r.archer : type == EnemyType::Shaman ? r.shaman : r.meokgwi, RaiderStats(type)),
       kind(type), room(list) {}
 
 void InkRaider::Update(float dt, float x, float y)
 {
     explosion = std::max(0.0f, explosion - dt);
     Enemy::Update(dt, x, y);
-    if (IsDead() || kind == 'B')
+    if (IsDead() || kind == EnemyType::Bomber)
         return;
-    const float radius = kind == 'A' ? 5.0f : 10.0f;
+    const float radius = kind == EnemyType::Archer ? 5.0f : 10.0f;
     for (auto& shot : shots)
     {
         shot.impact = std::max(0.0f, shot.impact - dt);
@@ -68,11 +68,11 @@ void InkRaider::Launch(int index, float x, float y)
     Shot& shot = shots[index];
     shot = Shot{};
     shot.x = feetX + (facingLeft ? -25 : 25);
-    shot.y = feetY - (kind == 'A' ? 38 : 68);
+    shot.y = feetY - (kind == EnemyType::Archer ? 38 : 68);
     if (level->IsPathBlocked(feetX, shot.y, shot.x, shot.y))
         return;
     const float dx = x - shot.x, dy = y - shot.y;
-    const float speed = kind == 'A' ? 820.0f : 365.0f;
+    const float speed = kind == EnemyType::Archer ? 820.0f : 365.0f;
     const float ratio = speed / std::max(1.0f, std::hypot(dx, dy));
     shot.vx = dx * ratio;
     shot.vy = dy * ratio;
@@ -108,8 +108,8 @@ void InkRaider::UpdateBehavior(float dt, float x, float y)
     {
     case State::Patrol:
     {
-        const bool bomb = kind == 'B';
-        const float originY = feetY - (bomb ? 20 : kind == 'A' ? 38 : 68);
+        const bool bomb = kind == EnemyType::Bomber;
+        const float originY = feetY - (bomb ? 20 : kind == EnemyType::Archer ? 38 : 68);
         const bool visible = dist < (bomb ? 430 : 620) && std::abs(y-feetY) < (bomb ? 105 : 320)
             && !level->IsPathBlocked(feetX, originY, x, y-31);
         // 궁수·주술사는 주인공이 안 보이면 졸개처럼 순찰한다 (벽·낭떠러지에서 뒤돈다).
@@ -141,24 +141,24 @@ void InkRaider::UpdateBehavior(float dt, float x, float y)
         const bool move = bomb ? dist > 42 : visible && dist > 370;
         if (move && level->IsSolidAt(feetX + dir * (bodyHalfWidth + 5), feetY + 2))
             MoveBy(dir * stats.walkSpeed * dt, 0);
-        if (move || kind == 'M')
+        if (move || kind == EnemyType::Shaman)
             AnimateWalk(dt * (bomb ? 1.7f : 1.0f));
         break;
     }
     case State::Windup:
         if (time < stats.windupTime)
             return;
-        if (kind == 'B') { Detonate(x, y); return; }
+        if (kind == EnemyType::Bomber) { Detonate(x, y); return; }
         ChangeState(State::Strike);
         Launch(fired++, aimX, aimY);
         break;
     case State::Strike:
-        if (kind == 'M' && fired < 3 && time >= fired * Interval)
+        if (kind == EnemyType::Shaman && fired < 3 && time >= fired * Interval)
         {
             facingLeft = x < feetX;
             Launch(fired++, x, y - 31);
         }
-        if (time >= (kind == 'M' ? 3 * Interval : stats.strikeTime))
+        if (time >= (kind == EnemyType::Shaman ? 3 * Interval : stats.strikeTime))
             ChangeState(State::Recover);
         break;
     case State::Recover:
@@ -173,7 +173,7 @@ void InkRaider::UpdateBehavior(float dt, float x, float y)
 
 bool InkRaider::GetOverrideFrame(const Texture*& texture, UvRect& uv) const
 {
-    if (kind == 'B')
+    if (kind == EnemyType::Bomber)
     {
         if (GetState() == State::Windup)
             uv = Frame(static_cast<int>(4 * GetStateTime() / stats.windupTime));
@@ -188,7 +188,7 @@ bool InkRaider::GetOverrideFrame(const Texture*& texture, UvRect& uv) const
             uv = Frame(static_cast<int>(GetStateTime() * 5) % 4);
         }
     }
-    if (kind == 'M' && GetState() != State::Patrol)
+    if (kind == EnemyType::Shaman && GetState() != State::Patrol)
         uv = Frame(fired);
     return true;
 }
@@ -203,14 +203,14 @@ void InkRaider::Draw(SpriteRenderer& renderer) const
         renderer.Draw(resources.burstGwi, feetX-130, feetY-150, 260, 260, false, Frame(int(t*4)));
         return;
     }
-    if (!IsDead() && kind == 'B' && GetState() == State::Windup)
+    if (!IsDead() && kind == EnemyType::Bomber && GetState() == State::Windup)
         DrawCue(renderer, Cue::Pool, feetX, feetY - 2, Radius * 2, 52);
     Enemy::Draw(renderer);
     if (IsDead())
         return;
     if (GetState() == State::Windup)
     {
-        if (kind == 'M')
+        if (kind == EnemyType::Shaman)
         {
             // 시전 첫 칸에 그려진 세 구체를 아래부터 차례로 밝힌다.
             constexpr float offset[] = {50, 39, 26};
@@ -225,14 +225,14 @@ void InkRaider::Draw(SpriteRenderer& renderer) const
                         feetY-height[i]*GetScale(), size, size);
             }
         }
-        if (kind == 'B')
+        if (kind == EnemyType::Bomber)
         {
             const int frame = std::min(3, int(4 * GetStateTime()/stats.windupTime));
             constexpr float coreHeight[] = {28, 30, 35, 40};
             DrawCue(renderer, Cue::Glint, feetX + (facingLeft ? 5 : -5),
                     feetY - coreHeight[frame]*GetScale(), 32, 24);
         }
-        if (kind == 'A')
+        if (kind == EnemyType::Archer)
         {
             const float sx = feetX + (facingLeft ? -25 : 25), sy = feetY - 38;
             const float dx = aimX-sx, dy = aimY-sy, length = std::hypot(dx,dy);
@@ -242,7 +242,7 @@ void InkRaider::Draw(SpriteRenderer& renderer) const
     }
     for (const auto& s : shots)
     {
-        const bool arrow = kind == 'A';
+        const bool arrow = kind == EnemyType::Archer;
         if (s.active)
         {
             const float w = arrow ? 72.0f : 48.0f, h = arrow ? 24.0f : 48.0f;

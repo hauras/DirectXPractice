@@ -136,6 +136,31 @@ float4 Warning(float2 uv)
 
 float4 PSMain(VSOutput input) : SV_TARGET
 {
+    if (cue == 10) // Nine independently animated foxfire tails
+    {
+        float2 p = floor(input.uv * spriteSize * .66) / (spriteSize * .66);
+        float t = p.x;
+        float y = p.y - .5 + .17 * sin(7*t + progress*.35) * t + .10*sin(5*t);
+        float width = .04*(1-t) + .19*sin(3.14159*t);
+        float edge = abs(y) / max(width,.001);
+        float3 col = lerp(float3(.64,.32,.68), float3(1,.87,.98), step(edge,.78));
+        if (y < -.02 && edge < .75) col = 1;
+        if (t + .055*sin(y*52) > .72)
+            col = lerp(float3(1,.69,.89), float3(1,.16,.58), saturate((t-.72)*4));
+        if (edge > 1) col = float3(1,.17,.57);
+        return float4(col, opacity * (edge <= 1 ? 1 : .36*saturate(2-edge)));
+    }
+    if (cue == 9) // TitleInk: only the two plumes above the roof move.
+    {
+        float2 p = input.uv * float2(1280,720);
+        float2 a = (p - float2(715,199)) / float2(94,37);
+        float2 b = (p - float2(804,165)) / float2(93,35);
+        float mask = 1 - smoothstep(.48,1,min(length(a),length(b)));
+        mask *= 1 - smoothstep(183,199,p.y) * smoothstep(778,834,p.x);
+        float phase = progress * 6.2831853 + p.x * .036;
+        float2 drift = float2(7*sin(phase+p.y*.04), 6*cos(phase)+2*sin(phase*2));
+        return spriteTexture.SampleLevel(pointSampler, input.uv+mask*drift/float2(1280,720),0);
+    }
     if (cue > 0)
         return Warning(input.uv);
     float4 color = spriteTexture.Sample(pointSampler, input.uv);

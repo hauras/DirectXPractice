@@ -20,6 +20,7 @@ constexpr int KunaiKindCount = 3;  // 종류 수 (KunaiSelector 칸 수)
 // 종류마다 다른 정보 (GetKunaiInfo 표)
 struct KunaiInfo
 {
+    float Cost(bool awakened) const { return awakened ? cost * .5f : cost; }
     float cost;  // 던질 때 쓰는 스태미나 (기본은 0)
 };
 const KunaiInfo& GetKunaiInfo(KunaiKind kind);
@@ -27,6 +28,12 @@ const KunaiInfo& GetKunaiInfo(KunaiKind kind);
 // 쿠나이 그림. 쿠나이는 던질 때마다 새로 만들므로 그림은 한 번만 불러 두고 가리킨다.
 struct KunaiResources
 {
+    Texture fox[KunaiKindCount];
+    const Texture& Sprite(KunaiKind kind, bool awakened) const
+    {
+        if (awakened) return fox[static_cast<int>(kind)];
+        return kind == KunaiKind::Explosive ? explosive : kind == KunaiKind::Piercing ? piercing : normal;
+    }
     Texture normal;
     Texture explosive;
     Texture piercing;
@@ -41,7 +48,12 @@ struct KunaiResources
 class Kunai
 {
 public:
-    explicit Kunai(const KunaiResources& resources) : resources(resources) {}
+    explicit Kunai(const KunaiResources& resources, bool empowered = false) : resources(resources), awakened(empowered) {}
+    bool IsAwakened() const { return awakened; }
+    virtual KunaiKind Kind() const { return KunaiKind::Normal; }
+    float Angle() const { return rotation; }
+    float StartX() const { return launchX; }
+    float StartY() const { return launchY; }
     virtual ~Kunai() = default;
 
     Kunai(const Kunai&) = delete;
@@ -53,6 +65,7 @@ public:
 
     // 돌진으로 회수할 때, 폭화가 터질 때
     void Remove();
+    virtual void Recall() { Remove(); }
 
     // 비행 중 입력은 이번 투척에만 예약하고, 박힌 뒤 한 번 소비한다.
     void RequestDash() { dashRequested = IsActive(); }
@@ -61,13 +74,15 @@ public:
     void Update(float deltaTime, const Level& level, EnemyList& enemies);
 
     // 적이 사라지기 직전에 부른다. 그 적에게 박혀 있었으면 쿠나이도 없앤다.
-    void ForgetEnemy(const Enemy* enemy);
+    virtual void ForgetEnemy(const Enemy* enemy);
     void Draw(SpriteRenderer& spriteRenderer) const;
 
     // 방금 터졌으면 터진 자리를 담고 한 번만 true (Combat이 주변 적에게 피해를 준다)
+    virtual const Enemy* ExplosionSource() const { return nullptr; }
     virtual bool ConsumeExplosion(float& /*outX*/, float& /*outY*/) { return false; }
 
     // 날고 있거나 박혀 있으면 true.
+    bool HitStone() const { return stoneHit; }
     bool IsActive() const { return state != State::None; }
     bool IsFlying() const { return state == State::Flying; }
     bool IsStuck() const { return state == State::Stuck; }
@@ -99,7 +114,7 @@ protected:
       // 보통 쿠나이는 방패 정면에 박히지만 표식은 남기지 않는다.
     virtual bool PassesShield() const { return false; }
     virtual void UpdateStuck(float /*deltaTime*/) {}            // 벽이나 적에 박혀 있는 동안 매 프레임
-    virtual const Texture& GetSprite() const { return resources.normal; }
+    const Texture& GetSprite() const { return resources.Sprite(Kind(), awakened); }
 
     // 날아갈 때 뒤에 늘어나는 궤적의 모양. 관통은 더 길고 하얗다.
     struct TrailStyle
@@ -118,6 +133,7 @@ protected:
     float GetRotation() const { return rotation; }
 
     const KunaiResources& resources;
+    const bool awakened;
     float launchX = 0.0f;  // 던진 자리. 폭화가 적을 밀어낼 방향에 쓴다
     float launchY = 0.0f;
 
@@ -133,6 +149,8 @@ private:
     State state = State::None;
     bool dashRequested = false;
     bool terrainAim = false;
+    bool stoneHit = false, onSeal = false, aimedSeal = false;
+    float sealX = 0, sealY = 0;
 
     void UpdateTrailEnd();
     float trailEndX = 0.0f;
@@ -157,4 +175,4 @@ private:
 };
 
 // 종류에 맞는 쿠나이를 만든다
-std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources);
+std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources, bool awakened = false);

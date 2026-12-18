@@ -24,8 +24,7 @@ bool Cutscene::Play(ID3D11Device* device, const std::wstring& folder,
     frames = std::move(loaded);
     count = slides.size();
     index = 0;
-    darkness = 1.0f;
-    fadeState = FadeState::FadeIn;
+    fade.BeginIn(FadeSeconds);
     return true;
 }
 
@@ -34,42 +33,20 @@ void Cutscene::Update(const Input& input, float deltaTime, Audio& audio)
     if (!IsPlaying())
         return;
 
-    switch (fadeState)
+    if (fade.Active())
     {
-    case FadeState::FadeIn:
-        darkness -= fadeSpeed * deltaTime;
-
-        if (darkness <= 0.0f)
+        const bool next = fade.FadingOut();
+        if (fade.Update(deltaTime) && next)
         {
-            darkness = 0.0f;
-            fadeState = FadeState::Showing;
-        }
-        break;
-
-    case FadeState::Showing:
-        frames[index].dialogue.UpdateWithSound(deltaTime, audio, typingSound);
-        
-        // 첫 Space는 남은 글자를 한 번에 보여 주고, 다 나온 뒤의 Space가 다음 장면으로 넘긴다.
-        if (input.WasPressed(VK_SPACE))
-        {
-            if (!frames[index].dialogue.IsFinished())
-                frames[index].dialogue.RevealAll();
-            else
-                fadeState = FadeState::FadeOut;
-        }
-        break;
-
-    case FadeState::FadeOut:
-        darkness += fadeSpeed * deltaTime;
-
-        if (darkness >= 1.0f)
-        {
-            darkness = 1.0f;
             ++index;
-            fadeState = FadeState::FadeIn;
+            if (IsPlaying())
+                fade.BeginIn(FadeSeconds);
         }
-        break;
+        return;
     }
+    frames[index].dialogue.UpdateWithSound(deltaTime, audio, typingSound);
+    if (input.WasPressed(VK_SPACE))
+        fade.BeginOut(FadeSeconds);
 }
 
 void Cutscene::Draw(SpriteRenderer& renderer, float width, float height) const
@@ -78,6 +55,7 @@ void Cutscene::Draw(SpriteRenderer& renderer, float width, float height) const
         return;
 
     renderer.SetCameraOffset(0.0f, 0.0f);
+    const float darkness = fade.Darkness();
     SpriteTint black;
     black.r = 0.0f;
     black.g = 0.0f;

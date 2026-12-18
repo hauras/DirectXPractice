@@ -42,8 +42,9 @@ namespace
 
 Audio::~Audio()
 {
-    if (musicVoice)
-        musicVoice->DestroyVoice();
+    for (auto& entry : tracks)
+        if (entry.second.voice)
+            entry.second.voice->DestroyVoice();
     // 재생기를 먼저 없애야 소리 데이터(sounds)를 읽는 도중에 지워지지 않는다.
     for (IXAudio2SourceVoice*& voice : voices)
     {
@@ -176,46 +177,71 @@ static bool ReadWave(const wchar_t* fileName, WORD expectedChannels, std::vector
 
 Audio::SoundId Audio::Load(const wchar_t* fileName)
 {
+    const auto existing = loadedEffects.find(fileName);
+    if (existing != loadedEffects.end())
+        return existing->second;
     std::vector<BYTE> samples;
     if (!ReadWave(fileName, EffectChannels, samples))
         return InvalidSound;
     sounds.push_back(std::move(samples));
-    return static_cast<SoundId>(sounds.size() - 1);
+    return loadedEffects[fileName] = static_cast<SoundId>(sounds.size() - 1);
 }
 
-bool Audio::LoadMusic(const wchar_t* fileName)
+bool Audio::PreloadMusic(const wchar_t* fileName)
 {
-    std::vector<BYTE> samples;
-    if (!engine || !ReadWave(fileName, MusicChannels, samples))
+    if (!engine)
+        return false;
+    auto& track = tracks[fileName];
+    if (track.voice)
+        return true;
+    if (!ReadWave(fileName, MusicChannels, track.samples))
         return false;
     const auto format = MakeFormat(MusicChannels);
     IXAudio2SourceVoice* next = nullptr;
     if (FAILED(engine->CreateSourceVoice(&next, &format)))
         return false;
     XAUDIO2_BUFFER buffer{};
-    buffer.AudioBytes = static_cast<UINT32>(samples.size());
-    buffer.pAudioData = samples.data();
+    buffer.AudioBytes = static_cast<UINT32>(track.samples.size());
+    buffer.pAudioData = track.samples.data();
     buffer.LoopCount = XAUDIO2_LOOP_INFINITE;
-    if (FAILED(next->SubmitSourceBuffer(&buffer)) ||
-        FAILED(next->SetVolume(musicVolume)) || FAILED(next->Start()))
+    if (FAILED(next->SubmitSourceBuffer(&buffer)))
     {
         next->DestroyVoice();
         return false;
     }
-    // 새 곡을 준비한 뒤에만 이전 버퍼를 해제한다.
-    if (musicVoice)
-        musicVoice->DestroyVoice();
-    musicVoice = next;
-    music.swap(samples);
+    track.voice = next;
     return true;
+}
+
+bool Audio::LoadMusic(const wchar_t* fileName)
+{
+    if (!PreloadMusic(fileName))
+        return false;
+    auto* next = tracks.at(fileName).voice;
+    if (next == musicVoice)
+        return true;
+    if (FAILED(next->SetVolume(musicVolume)) || FAILED(next->Start()))
+        return false;
+    if (musicVoice)
+        musicVoice->Stop();
+    musicVoice = next;
+    return true;
+}
+
+void Audio::SetLevels(float music, float effects)
+{
+    musicGain = music;
+    effectGain = effects;
+    SetMusicVolume(requestedVolume);
 }
 
 void Audio::SetMusicVolume(float volume)
 {
-    musicVolume = volume;
+    requestedVolume = volume;
+    musicVolume = volume * musicGain;
     if (musicVoice)
     {
-        musicVoice->SetVolume(volume);
+        musicVoice->SetVolume(musicVolume);
     }
 }
 
@@ -258,7 +284,7 @@ void Audio::Play(SoundId sound, float volume, float pitch, float pitchJitter)
     buffer.pAudioData = samples.data();
     buffer.Flags = XAUDIO2_END_OF_STREAM;
 
-    freeVoice->SetVolume(volume);
+    freeVoice->SetVolume(volume * effectGain);
     freeVoice->SetFrequencyRatio(pitch);
     freeVoice->SubmitSourceBuffer(&buffer);
 }
