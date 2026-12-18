@@ -23,13 +23,17 @@ bool SaveManager::Save(const SaveData& data) const
         return false;
     }
 
-    file << 3 << '\n';
+    file << SaveData::CurrentVersion << '\n';
     file << std::quoted(data.mapName) << '\n';
     file << std::quoted(data.entranceDoor) << '\n';
     file << data.shrineActivated << '\n';
     file << data.openingWatched << '\n';
     file << data.playedSeconds << '\n';
     file << data.awakened << ' ' << data.foxGauge << '\n';
+    file << data.cleared << '\n';
+    const auto& r = data.record;
+    file << r.kills << ' ' << r.deaths << ' ' << r.bestCombo << ' '
+         << r.courtyard << ' ' << r.rampart << '\n';
 
     file.close();
 
@@ -59,9 +63,18 @@ bool SaveManager::Load(SaveData& data) const
 
     if (temp.version >= 2)
         file >> temp.playedSeconds;
-    if (temp.version == 3)
+    if (temp.version >= 3)
         file >> temp.awakened >> temp.foxGauge;
-    if (file.fail() || temp.version < 1 || temp.version > 3 ||
+    if (temp.version >= 4)
+        file >> temp.cleared;
+    auto& r = temp.record;
+    if (temp.version >= 5)
+        file >> r.kills >> r.deaths >> r.bestCombo >> r.courtyard >> r.rampart;
+    if (file.fail() || temp.version < 1 || temp.version > SaveData::CurrentVersion ||
+        r.kills < 0 || r.deaths < 0 || r.bestCombo < 0 ||
+        r.kills > 100000000 || r.deaths > 100000000 || r.bestCombo > 100000000 ||
+        r.courtyard < 0 || r.courtyard > RunRecord::Goal ||
+        r.rampart < 0 || r.rampart > RunRecord::Goal ||
         temp.foxGauge < 0 || temp.foxGauge > 100 || (!temp.awakened && temp.foxGauge) ||
         temp.playedSeconds < 0 || temp.playedSeconds > 3600000000LL)
     {

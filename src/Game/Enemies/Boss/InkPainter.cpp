@@ -5,6 +5,13 @@
 
 void InkPainter::DrawSequence(SpriteRenderer& renderer, float time) const
 {
+    const float spread = std::min(1.f,time/1.8f);
+    for (int i=0;i<3;++i)
+    {
+        const float width = (320.f-62.f*i)*spread;
+        renderer.Draw(resources.stroke,feetX-width*.5f,feetY-23+i*3.f,width,35.f,
+                      i==1,Frame(time/3.6f),0,{.6f,.4f,.9f,0,.87f});
+    }
     if (time < 2.15f)
         Pose(renderer, resources.inkstone, time / 1.95f, feetX, 0.63f, false, (2.15f - time) / 0.5f);
     if (time >= 1.65f)

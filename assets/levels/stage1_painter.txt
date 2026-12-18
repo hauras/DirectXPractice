@@ -23,7 +23,7 @@ background assets\backgrounds\fallen\painter.png
 ........................................
 ........................................
 rect 0 559 1280 736
-door west 62 400 199 570 142 559 stage1_tiger.txt east
+seal west 62 400 199 570 142 559 stage1_tiger.txt east
 seal east 1080 400 1218 570 1145 559 stage1_courtyard.txt east
 
 // Ink decals (left top signed-width height opacity)

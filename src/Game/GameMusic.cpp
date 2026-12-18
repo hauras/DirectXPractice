@@ -20,9 +20,16 @@ void GameMusic::EnterRoom(const std::string& room)
     else if (room == "stage1_tiger.txt")
         roomSong = Song::Tiger;
     else if (room == "stage1_painter.txt")
-        roomSong = Song::Battle;
+        roomSong = Song::Painter;
     else
         roomSong = Song::Fortress;
+}
+
+void GameMusic::FadeToSilence(float dt)
+{
+    volume = std::max(0.f,volume-dt*1.2f);
+    audio->SetMusicVolume(volume);
+    if (volume==0) current = Song::None;
 }
 
 void GameMusic::Update(float dt, bool opening, bool dialogue, bool rising,
@@ -40,7 +47,7 @@ void GameMusic::Update(float dt, bool opening, bool dialogue, bool rising,
         target = Song::Forest;
         level = rising ? .055f : .16f;
     }
-    else if (roomSong == Song::Tiger || roomSong == Song::Battle)
+    else if (roomSong == Song::Tiger || roomSong == Song::Painter)
     {
         const bool bossAlive = std::any_of(enemies.begin(), enemies.end(),
             [](const auto& enemy) { return enemy->IsBoss() && !enemy->IsDead(); });
@@ -73,7 +80,7 @@ void GameMusic::Update(float dt, bool opening, bool dialogue, bool rising,
         level = .38f;
     }
     wasTalking = dialogue;
-    if (target == Song::Tiger || target == Song::Battle)
+    if (target == Song::Tiger || target == Song::Battle || target == Song::Painter)
         level = .36f;
 
     // 현재 곡을 먼저 낮추고 무음에서 교체한다. 방만 바뀌면 같은 곡을 이어 간다.

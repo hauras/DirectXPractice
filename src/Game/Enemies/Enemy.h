@@ -137,7 +137,16 @@ public:
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
     // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 평타로만 터지므로 그대로 둔다.
-    void TakeDamage(int damage, float attackerX);
+    enum class DamageSource { Player, EnemyExplosion };
+    void TakeDamage(int damage, float attackerX, DamageSource source = DamageSource::Player);
+    int ConsumePlayerHits(bool& killed)
+    {
+        const int hits = pendingHits;
+        killed = pendingKill;
+        pendingKill = false;
+        pendingHits = 0;
+        return hits;
+    }
 
 protected:
     virtual int DamageTaken(int damage, int /*hp*/) const { return damage; }
@@ -183,6 +192,9 @@ protected:
     const EnemyStats stats;
 
 private:
+    void ApplyDamage(int damage, DamageSource source);
+    int pendingHits = 0;
+    bool pendingKill = false;
     void UpdateMarks(float deltaTime);  // 표식 남은 시간 줄이기, 맥박 시계 돌리기
 
     SpriteAnimation walkAnimation{4, 0.15f};

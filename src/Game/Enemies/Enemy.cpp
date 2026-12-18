@@ -156,7 +156,7 @@ int Enemy::TakeHit(int hit, float attackerX, bool backAttack)
 
     // 피해 = 타 피해 + 터진 표식 추가 피해
     const int damage = HitDamage[hit] + MarkBonusDamage[popped];
-    health -= DamageTaken(backAttack ? (damage * 3 + 1) / 2 : damage, health);
+    ApplyDamage(backAttack ? (damage * 3 + 1) / 2 : damage, DamageSource::Player);
     return popped;
 }
 
@@ -331,7 +331,7 @@ void Enemy::UpdateAttack(float deltaTime)
     }
 }
 
-void Enemy::TakeDamage(int damage, float attackerX)
+void Enemy::TakeDamage(int damage, float attackerX, DamageSource source)
 {
     if (IsDamageLocked()) return;
     if (IsDead())
@@ -339,7 +339,17 @@ void Enemy::TakeDamage(int damage, float attackerX)
         return;
     }
     ReactToHit(0, attackerX);  // 1타만큼 살짝 멈칫·밀림
-    health -= DamageTaken(damage, health);
+    ApplyDamage(damage,source);
+}
+
+void Enemy::ApplyDamage(int damage, DamageSource source)
+{
+    const int dealt = DamageTaken(damage,health);
+    if (dealt <= 0) return;
+    health -= dealt;
+    if (source != DamageSource::Player) return;
+    ++pendingHits;
+    pendingKill = IsDead();
 }
 
 void Enemy::ReactToHit(int hit, float attackerX)

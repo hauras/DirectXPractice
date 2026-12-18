@@ -68,12 +68,16 @@ bool Game::Initialize(ID3D11Device* newDevice, Audio& audio, float newScreenWidt
     blinkSound = audio.Load(L"kunai_blink.wav");
     music.Initialize(audio);
 
-    return awakening.Initialize(device, audio) && menu.Initialize(device, audio);
+    // 엔딩·화공 등장의 그림·소리는 여기서 한 번만 불러 둔다. (방마다 부르면 소리가 계속 쌓인다)
+    return awakening.Initialize(device, audio) && menu.Initialize(device, audio) &&
+           ending.Prepare(device, audio) && painterIntro.Prepare(device, audio);
 }
 
 bool Game::StartNewGame()
 {
     playTime = 0;
+    record = {};
+    cleared = false;
     awakening.Reset(player, false, 0);
     Audio& audio = *gameAudio;
     if (!cutscene.Play(device, GetExecutableDirectory() + L"assets\\cutscenes\\opening\\", {
@@ -109,8 +113,12 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, boo
     music.EnterRoom(mapFile);
     bufferedAwakening = false;
     const bool painter = mapFile == "stage1_painter.txt";
+    if (painter)
+        ending.Reset();
     awakening.Reset(player, awakening.Unlocked() || painter, painter ? 100 : awakening.Gauge());
     currentMap = mapFile;
+    combo = 0;
+    comboTime = 0;
     entranceDoor = doorName;
 
     // 쿠나이를 먼저 새로 (지난 방 적에게 박혀 있었을 수 있으니 적을 지우기 전에), 그다음 적을 새로 세운다.
@@ -162,13 +170,61 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, boo
         player.EnterRoom(level.GetStartX(), spawnY(level.GetStartX(), level.GetStartY()));
     }
 
+    // 호랑이전을 간신히 넘긴 뒤에도 재도전과 같은 체력으로 최종전을 시작한다.
+    if (painter)
+        player.RestoreHealth();
+
     // 지난 방의 멈춤·흔들림·슬로모션은 끊고, 카메라는 주인공 위치에 바로 맞춘다.
     if (retry)
         inEntrance = false;
+    if (IntroducingPainter())
+        painterIntro.Reset();
     hitStopRemaining = 0.0f;
     slowMotionRemaining = 0.0f;
     camera.Snap(player, level, screenWidth, screenHeight);
     return true;
+}
+
+int Game::HuntProgress() const
+{
+    if (currentMap == "stage1_courtyard.txt") return record.courtyard;
+    if (currentMap == "stage1_rampart.txt") return record.rampart;
+    return -1;
+}
+
+bool Game::DoorLocked(const Level::Door& door) const
+{
+    const int progress = HuntProgress();
+    if (door.name == "east" && progress >= 0)
+        return progress < RunRecord::Goal;
+    return door.requiresClear && !enemies.empty();
+}
+
+void Game::RecordCombat(float dt, bool tookDamage)
+{
+    comboTime = std::max(0.f,comboTime-dt);
+    if (comboTime <= 0) combo = 0;
+    const int before = HuntProgress();
+    for (auto& enemy : enemies)
+    {
+        bool killed;
+        const int hits = enemy->ConsumePlayerHits(killed);
+        if (!hits) continue;
+        combo += hits;
+        comboTime = 2.f;
+        record.bestCombo = std::max(record.bestCombo,combo);
+        if (!killed) continue;
+        ++record.kills;
+        if (before >= 0)
+        {
+            int& count = currentMap == "stage1_courtyard.txt" ? record.courtyard : record.rampart;
+            count = std::min(RunRecord::Goal,count+1);
+        }
+    }
+    if (tookDamage) combo = 0;
+    if (player.IsDead()) ++record.deaths;
+    if (before >= 0 && before < RunRecord::Goal && HuntProgress() == RunRecord::Goal)
+        gameAudio->Play(inkStickSound,.8f,1.5f);
 }
 
 void Game::TryEnterDoor(const Input& input)
@@ -178,7 +234,7 @@ void Game::TryEnterDoor(const Input& input)
         return;
     }
     const Level::Door* door = level.FindDoorAt(player.GetFeetX(), player.GetFeetY());
-    if (!door || (door->requiresClear && !enemies.empty()))
+    if (!door || DoorLocked(*door))
     {
         return;
     }
@@ -263,6 +319,31 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         }
         return;
     }
+    if (ending.Active())
+    {
+        if (ending.Dissolving())
+        {
+            music.FadeToSilence(deltaTime);
+            camera.UpdateShake(deltaTime);
+            plumBurst.Update(deltaTime*.45f);
+            for (auto& e : enemies)
+                if (e->IsBoss() && !e->IsGone())
+                    e->Update(deltaTime*.32f,player.GetFeetX(),player.GetFeetY());
+        }
+        else music.Update(deltaTime,true,false,false,enemies,0,0);
+        if (ending.Update(deltaTime,input.WasPressed(VK_SPACE),*gameAudio))
+        {
+            if (!clearSaved) clearSaved = SaveGame();
+            menu.ReturnHome();
+            if (!clearSaved) menu.ShowError();
+            inMenu = true;
+            player.ResetSession();
+            stamina.Reset();
+            plumBurst.Update(5.f);
+            noticeTime = tutorialTime = 0;
+        }
+        return;
+    }
     if (paused)
     {
         UpdatePause(input,deltaTime);
@@ -281,8 +362,12 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         playTime += deltaTime;
         tutorialTime = std::max(0.f,tutorialTime-deltaTime);
     }
-    music.Update(deltaTime, cutscene.IsPlaying(), forestDialogue.IsPlaying(),
-                 forestDialogue.IsRising(), enemies, player.GetFeetX(), player.GetFeetY(), awakening.Active());
+    if (IntroducingPainter())
+        music.FadeToSilence(deltaTime);
+    else
+        music.Update(deltaTime, cutscene.IsPlaying() || awakening.Remembering(), forestDialogue.IsPlaying(),
+                 forestDialogue.IsRising(), enemies, player.GetFeetX(), player.GetFeetY(),
+                 awakening.Active() && !awakening.Remembering());
     if (awakening.Presenting())
     {
         awakening.AdvanceIntro(deltaTime, input.WasPressed(VK_SPACE));
@@ -338,6 +423,20 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
         UpdateFade(deltaTime);
         if (!fade.Active())
         {
+            if (IntroducingPainter())
+            {
+                const float previous = introTime;
+                if (input.WasPressed(VK_SPACE) ||
+                    painterIntro.Update(deltaTime,input.WasPressed(VK_RETURN),*gameAudio,introTime))
+                    inEntrance = false;
+                if (previous < 2.95f && introTime >= 2.95f)
+                {
+                    gameAudio->Play(enemyResources.guardBreakSound,.8f,.65f);
+                    camera.Shake(.16f);
+                }
+                camera.UpdateShake(deltaTime);
+                return;
+            }
             const float oldTime = introTime;
             introTime += deltaTime;
             if ((oldTime < 1.1f && introTime >= 1.1f) || (oldTime < 2.95f && introTime >= 2.95f))
@@ -401,6 +500,7 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
             UpdateWorld(input, worldDelta);
     }
 
+    if (ending.Active()) return;
     // 문은 멈칫(히트스톱) 중에도 본다. 누른 순간이 멈칫 프레임이면 입력을 놓치기 때문.
     if (!player.IsDead())
         TryEnterDoor(input);
@@ -498,8 +598,21 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     // 칼을 먼저 본다: 같은 순간이면 주인공 칼이 이기고, 맞은 적의 할퀴기는 끊긴다.
     Combat::PushEnemiesOutOfPlayer(player, enemies);
     const Combat::HitFeedback attack = Combat::ResolvePlayerAttack(player, enemies, plumBurst, stamina);
+    const float healthBefore = player.GetHealthRatio();
     const Combat::HitFeedback hurt = Combat::ResolveEnemyAttacks(player, enemies, stamina);
     const Combat::HitFeedback blast = Combat::ResolveKunaiExplosion(*kunai, enemies, plumBurst);
+    RecordCombat(deltaTime,player.GetHealthRatio() < healthBefore);
+    if (painter && painter->IsDead() && !player.IsDead())
+    {
+        level.seals.clear();
+        kunai->Remove();
+        camera.Shake(.22f);
+        plumBurst.Spawn(painter->GetFeetX(),painter->GetFeetY()-80,3);
+        ending.Begin(*gameAudio,device,record,static_cast<long long>(playTime));
+        cleared = true;
+        clearSaved = SaveGame();
+        return;
+    }
     hitStopRemaining = std::max({hitStopRemaining, attack.hitStop, hurt.hitStop, blast.hitStop, foxHit.hitStop});
     camera.Shake(std::max({attack.shake, hurt.shake, blast.shake, foxHit.shake}));
     if (hurt.perfectDodge)
@@ -556,6 +669,8 @@ bool Game::SaveGame(bool automatic)
     data.playedSeconds = static_cast<long long>(playTime);
 
     data.mapName = currentMap;
+    data.cleared = cleared;
+    data.record = record;
     data.awakened = awakening.Unlocked();
     data.foxGauge = awakening.Active() ? 100 : awakening.Gauge();
     data.entranceDoor = entranceDoor;
@@ -587,6 +702,8 @@ bool Game::LoadGame()
         return false;
 
     playTime = static_cast<double>(data.playedSeconds);
+    cleared = data.cleared;
+    record = data.record;
     const bool legacyPainter = data.version < 3 && map == "stage1_painter.txt";
     awakening.Reset(player, data.awakened || legacyPainter, legacyPainter ? 100 : data.foxGauge);
     noticeTime = tutorialTime = 0;
@@ -604,6 +721,12 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         menu.Draw(spriteRenderer, fadeTexture);
         return;
     }
+    if (ending.Active() && !ending.Dissolving())
+    {
+        spriteRenderer.SetCameraOffset(0,0);
+        ending.Draw(spriteRenderer,fadeTexture,enemyResources.ringTexture,screenWidth,screenHeight);
+        return;
+    }
     if (cutscene.IsPlaying())
     {
         cutscene.Draw(spriteRenderer, screenWidth, screenHeight);
@@ -612,6 +735,8 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
     
     // 세계 좌표 - 카메라 = 화면 좌표. 픽셀아트가 흔들리지 않게 정수 픽셀로 맞춘다.
     camera.Apply(spriteRenderer);
+    if (IntroducingPainter())
+        spriteRenderer.SetZoom(painterIntro.Zoom());
     level.Draw(spriteRenderer, camera.X(), camera.Y(), screenWidth, screenHeight);
     if (const auto* point = level.Shrine())
         shrine.Draw(spriteRenderer, point->x, point->y);
@@ -624,15 +749,25 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
     }
     for (const auto& door : level.GetDoors())
     {
-        if (inEntrance || !door.requiresClear)
+        const bool hunt = HuntProgress() >= 0 && door.name == "east";
+        if ((inEntrance && !IntroducingPainter()) || (!door.requiresClear && !hunt))
             continue;
         const float x = (door.area.left + door.area.right) * 0.5f;
-        if (!enemies.empty())
+        if (DoorLocked(door))
         {
             SpriteTint seal;
             seal.g = seal.b = 0.15f;
-            spriteRenderer.Draw(enemyResources.ringTexture, x - 36, door.area.bottom - 100,
-                                72, 72, false, UvRect{}, 0.0f, seal);
+            const bool shrineDoor = currentMap == "stage1_painter.txt";
+            if (shrineDoor)
+            {
+                seal.fill = 1.f;
+                seal.r = .94f;
+                seal.b = .46f;
+            }
+            const float size = shrineDoor ? 50.f : 72.f;
+            spriteRenderer.Draw(enemyResources.ringTexture, x - size*.5f,
+                                shrineDoor ? door.area.top + 8 : door.area.bottom - 100,
+                                size, size, false, UvRect{}, 0.0f, seal);
         }
         else
         {
@@ -656,9 +791,12 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
     kunai->Draw(spriteRenderer);      // 캐릭터 앞에 보이게
     plumBurst.Draw(spriteRenderer);  // 터지는 빛은 맨 위에
 
+    spriteRenderer.SetZoom(1.f);
     // 화면에 붙어 있는 UI는 카메라·흔들림을 타지 않게 오프셋을 0으로 두고 그린다.
     spriteRenderer.SetCameraOffset(0.0f, 0.0f);
-    if (forestDialogue.IsPlaying())
+    if (ending.Active())
+        ending.Draw(spriteRenderer,fadeTexture,enemyResources.ringTexture,screenWidth,screenHeight);
+    else if (forestDialogue.IsPlaying())
         forestDialogue.Draw(spriteRenderer, fadeTexture, screenWidth, screenHeight);
     else if (inEntrance)
     {
@@ -668,6 +806,8 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         const float h = 70 * std::min(1.0f, (BossBase::EntranceTime - introTime) / 0.35f);
         spriteRenderer.Draw(fadeTexture, 0, 0, screenWidth, h, false, {}, 0, bars);
         spriteRenderer.Draw(fadeTexture, 0, screenHeight - h, screenWidth, h, false, {}, 0, bars);
+        if (IntroducingPainter())
+            painterIntro.Draw(spriteRenderer,enemyResources.stroke,screenWidth,screenHeight);
     }
     else if (!paused)
     {
@@ -684,6 +824,20 @@ void Game::Draw(SpriteRenderer& spriteRenderer) const
         }
         const int tip = tutorialTime > 0 && !player.IsDead() ? int((28.f-tutorialTime)/4.f) : -1;
         menu.DrawNotice(spriteRenderer,fadeTexture,notice,noticeTime,tip);
+        if (!fade.Active() && !player.IsDead() && !awakening.Presenting())
+        {
+            const float x = player.GetFeetX();
+            const auto* door = player.CanUseDoor() ? level.FindDoorAt(x,player.GetFeetY()) : nullptr;
+            const bool atChasm = currentMap == "stage1_valley.txt" &&
+                ((x >= 575 && x < 800) || (x >= 1760 && x < 1990));
+            const bool bossFight = (currentMap == "stage1_tiger.txt" || currentMap == "stage1_painter.txt") && !enemies.empty();
+            const int hunt = HuntProgress();
+            if (hunt >= 0 && (!door || door->automatic || DoorLocked(*door) ||
+                              (door->name == entranceDoor && noticeTime > 0)))
+                hud.DrawHunt(spriteRenderer,fadeTexture,screenWidth,hunt);
+            else if (player.CanUseDoor() && !bossFight && (!door || door->name != entranceDoor || noticeTime <= 0))
+                hud.DrawTravelHint(spriteRenderer,fadeTexture,screenWidth,door,!enemies.empty(),atChasm);
+        }
         if (!player.IsDead())
             awakening.DrawUI(spriteRenderer, fadeTexture, screenWidth, screenHeight);
     }

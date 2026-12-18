@@ -116,7 +116,8 @@ bool MainMenu::Refresh()
         usable[i] = name != nullptr;
         canContinue |= usable[i];
         const std::wstring label = L"0" + std::to_wstring(i+1) + L"     " +
-            (name ? name : occupied[i] ? L"손상된 기록" : L"빈 기록");
+            (name ? name : occupied[i] ? L"손상된 기록" : L"빈 기록") +
+            (name && data.cleared ? L"   ·   클리어" : L"");
         if (name)
         {
             const long long t = data.playedSeconds;
