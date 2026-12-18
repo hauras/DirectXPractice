@@ -20,6 +20,7 @@ public:
     void Add(float amount);           // 채운다 (최대 MaxValue)
     bool TrySpend(float amount);      // 모자라면 false, 충분하면 빼고 true
     float GetValue() const { return value; }
+    void Reset() { value = shownValue = drainDelay = gainFlashTime = fullPulseTime = 0; }
 
 private:
     Texture frameTexture;  // stamina_bar_frame.png (500x50, 가운데 빈 칸에 게이지를 채운다)

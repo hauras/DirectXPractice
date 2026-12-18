@@ -4,10 +4,45 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <utility>
 #include "Core/Paths.h"
 #include "Graphics/SpriteRenderer.h"
 
-bool Level::Load(ID3D11Device* device, const std::wstring& path)
+namespace
+{
+    bool ParseEnemy(char cell, EnemyType& type)
+    {
+        switch (cell)
+        {
+        case 'E': type = EnemyType::Grunt; return true;
+        case 'G': type = EnemyType::Guardian; return true;
+        case 'C': type = EnemyType::Crow; return true;
+        case 'S': type = EnemyType::Spitter; return true;
+        case 'D': type = EnemyType::Disciple; return true;
+        case 'T': type = EnemyType::Tiger; return true;
+        case 'F': type = EnemyType::Painter; return true;
+        case 'A': type = EnemyType::Archer; return true;
+        case 'M': type = EnemyType::Shaman; return true;
+        case 'B': type = EnemyType::Bomber; return true;
+        default: return false;
+        }
+    }
+}
+
+bool Level::Load(ID3D11Device* device, const std::wstring& path,
+                 const std::string& requiredDoor, bool requireShrine)
+{
+    Level next;
+    if (!next.LoadContents(device, path))
+        return false;
+    if ((!requiredDoor.empty() && !next.FindDoor(requiredDoor)) || (requireShrine && !next.Shrine()))
+        return false;
+    next.showTiles = showTiles;
+    *this = std::move(next);
+    return true;
+}
+
+bool Level::LoadContents(ID3D11Device* device, const std::wstring& path)
 {
     if (!tileTexture.Load(device, GetExecutableDirectory() + L"assets\\sprites\\tile.png"))
     {
@@ -25,6 +60,7 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
     tiles.clear();
     rectLines.clear();
     doors.clear();
+    hasShrine = false;
     hazards.clear();
     pendulums.clear();
     hasBackground = false;  // 방을 바꿀 때 지난 방 그림이 남지 않게
@@ -44,6 +80,16 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
             continue;
         }
         // "rect 왼쪽 위 오른쪽 아래" 줄은 픽셀 사각형, 나머지는 타일 줄
+        if (line.compare(0, 7, "shrine ") == 0)
+        {
+            if (hasShrine || sscanf_s(line.c_str(), "shrine %f %f", &shrine.x, &shrine.y) != 2)
+            {
+                fprintf(stderr, "[Level] Invalid or duplicate shrine: %s\n", line.c_str());
+                return false;
+            }
+            hasShrine = true;
+            continue;
+        }
         const bool blade = line.compare(0, 6, "blade ") == 0;
         if (blade || line.compare(0, 5, "ball ") == 0)
         {
@@ -167,6 +213,7 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
     }
 
     // 충돌용 사각형: rect 줄 + '#' 칸. '#'은 한 줄에서 이어진 칸끼리 하나로 묶는다 (사각형 수를 줄인다).
+    seals.clear();
     solids = rectLines;
     for (int row = 0; row < rows; ++row)
     {
@@ -206,12 +253,11 @@ bool Level::Load(ID3D11Device* device, const std::wstring& path)
         for (int column = 0; column < static_cast<int>(tiles[row].size()); ++column)
         {
             const char cell = tiles[row][column];
-            if (cell == 'E' || cell == 'G' || cell == 'C' || cell == 'S' ||
-                cell == 'D' || cell == 'T' || cell == 'F' ||
-                cell == 'A' || cell == 'M' || cell == 'B') // 궁수, 주술사, 먹귀
+            EnemyType type;
+            if (ParseEnemy(cell, type))
             {
                 enemySpawns.push_back({(static_cast<float>(column) + 0.5f) * TileSize,
-                                       static_cast<float>(row + 1) * TileSize, cell});
+                                       static_cast<float>(row + 1) * TileSize, type});
             }
         }
     }
@@ -335,6 +381,9 @@ Level::Overlap Level::FindOverlap(float left, float top, float right, float bott
     {
         check(solid);
     }
+    for (const auto& seal : seals)
+        if (!seal.stone)
+            check({seal.x-62,seal.y,seal.x+62,seal.y+10});
     std::vector<SolidRect> outside;
     AddOutsideWalls(outside);
     for (const SolidRect& wall : outside)

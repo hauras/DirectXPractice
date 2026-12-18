@@ -1,6 +1,8 @@
 #pragma once
 #include <array>
 #include <random>
+#include <map>
+#include <string>
 #include <vector>
 #include <wrl/client.h>
 #include <xaudio2.h>
@@ -31,7 +33,9 @@ public:
     // assets\sounds\fileName을 불러온다. 실패하면 InvalidSound.
     SoundId Load(const wchar_t* fileName);
     bool LoadMusic(const wchar_t* fileName);
+    bool PreloadMusic(const wchar_t* fileName);
     void SetMusicVolume(float volume);
+    void SetLevels(float music, float effects);
 
     // 소리를 한 번 재생한다. 같은 소리를 겹쳐 틀어도 된다.
     // volume: 1이 원래 크기. pitch: 1이 원래 높이 (2면 한 옥타브 위, 빨라짐).
@@ -41,7 +45,16 @@ public:
 private:
     IXAudio2SourceVoice* musicVoice = nullptr;
     float musicVolume = 0.0f;
-    std::vector<BYTE> music;
+    float musicGain = 1.f, effectGain = 1.f;
+    float requestedVolume = 0.f;
+    std::map<std::wstring, SoundId> loadedEffects;
+    // 곡마다 버퍼와 재생 위치를 보존하고 선택한 곡만 재생한다.
+    struct Track
+    {
+        std::vector<BYTE> samples;
+        IXAudio2SourceVoice* voice = nullptr;
+    };
+    std::map<std::wstring, Track> tracks;
     static constexpr int VoiceCount = 16;  // 동시에 날 수 있는 소리 수
 
     Microsoft::WRL::ComPtr<IXAudio2> engine;

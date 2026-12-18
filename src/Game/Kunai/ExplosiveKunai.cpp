@@ -19,12 +19,19 @@ void ExplosiveKunai::UpdateStuck(float deltaTime)
 {
     fuseTime += deltaTime;
     if (fuseTime >= FuseTime)
+        Recall();
+}
+
+void ExplosiveKunai::Recall()
+{
+    if (fuseTime >= FuseTime || (awakened && (IsStuck() || IsStuckInEnemy())))
     {
+        source = GetStuckEnemy();
         explosionPending = true;
         explosionX = GetX();
         explosionY = GetY();
-        Remove();  // 터지면 쿠나이도 사라진다
     }
+    Remove();
 }
 
 bool ExplosiveKunai::ConsumeExplosion(float& outX, float& outY)
@@ -34,6 +41,7 @@ bool ExplosiveKunai::ConsumeExplosion(float& outX, float& outY)
         return false;
     }
     explosionPending = false;
+    source = nullptr;
     outX = explosionX;
     outY = explosionY;
     return true;

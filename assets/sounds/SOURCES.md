@@ -20,3 +20,18 @@
 모두 모노 44.1kHz 16비트로 바꾸고, 끝 0.04초를 줄이며 크기를 비슷하게 맞췄다.
 
 **라이선스 주의:** ElevenLabs 무료 요금제로 만든 소리는 출처 표시(elevenlabs.io)가 필요하거나 상업적 사용이 안 될 수 있다. 게임을 공개·판매하기 전에 https://elevenlabs.io/sound-effects-terms 를 다시 확인한다.
+
+## 플레이어 피격과 사망
+
+두 파일은 외부 샘플 없이 FFmpeg로 합성했다. 모노 44.1kHz 16비트 PCM이다.
+
+- `player_hurt.wav` — 음높이가 빠르게 내려가는 저음과 필터링한 핑크 노이즈
+- `player_fall.wav` — 매화가 흩어질 때 들리는 세 음의 잔향
+
+## 여우불 사당
+
+- `foxfire_bell.wav` — 외부 샘플 없이 FFmpeg로 합성한 두 음의 종소리
+
+
+- nine_tails.wav — 구미호 각성용 8초 반복곡. 합성한 현악기와 북 소리로 제작.
+- foxfire.wav — 각성 발동음. 상승하는 종소리와 바람을 합성해 제작.

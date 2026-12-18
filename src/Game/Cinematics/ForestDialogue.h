@@ -11,6 +11,7 @@ public:
     bool Prepare(ID3D11Device* device, Audio& audio, Audio::SoundId sound);
     void DrawEnemy(SpriteRenderer& renderer, const Enemy& enemy) const;
     bool IsPlaying() const { return index < pages.size(); }
+    bool IsRising() const { return rising; }
     void Update(const Input& input, float deltaTime, Audio& audio);
     void Draw(SpriteRenderer& renderer, const Texture& white, float width, float height) const;
 

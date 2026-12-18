@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "Game/Enemies/Enemy.h"
 
 // 먹 까마귀. 주인공 머리 위에 떠 있다가, 노려본 뒤 대각선으로 내리꽂는다.
@@ -8,6 +8,7 @@
 class Crow : public Enemy                             
 {
 public:
+    void Dismiss() { BeginDissolve(); }
     void Draw(SpriteRenderer& renderer) const override;
     explicit Crow(const EnemyResources& resources);   
 

@@ -29,7 +29,7 @@ namespace
     constexpr float BurstHeightRatio = 0.55f;
 
     // 적 할퀴기에 맞았을 때. 주인공 체력·맞는 모습은 아직 없어서 지금은 멈춤·흔들림만 건다.
-    constexpr float PlayerHurtHitStop = 0.08f;
+    constexpr float PlayerHurtHitStop = 0.05f;
     constexpr float PlayerHurtShake = 0.2f;
 
     // 완벽 회피: 스태미나를 크게 채운다. 피한 순간을 강조하려고 아주 짧게 멈춘다 (슬로모션은 Game이 건다).
@@ -65,7 +65,7 @@ namespace Combat
                 continue;
             }
             // 무거운 적: 겹쳤으면 주인공을 적 몸 밖으로 옮긴다.
-            if (enemy->Overlaps(left, top, right, bottom))
+            if (enemy->PushesPlayer() && enemy->Overlaps(left, top, right, bottom))
             {
                 player.StepOutOf(enemy->GetFeetX() - enemy->GetBodyHalfWidth(),
                                  enemy->GetFeetX() + enemy->GetBodyHalfWidth());
@@ -78,6 +78,19 @@ namespace Combat
     {
         HitFeedback feedback;
         Player::AttackBox box;
+        float origin = 0;
+        if (player.ConsumeEcho(box, origin))
+        {
+            for (const auto& enemy : enemies)
+            {
+                if (enemy->IsDamageLocked() || !enemy->Overlaps(box.left, box.top, box.right, box.bottom) || enemy->BlocksAttackFrom(origin))
+                    continue;
+                enemy->TakeDamage(8, origin);
+                plumBurst.Spawn(enemy->GetFeetX(), enemy->GetFeetY()-enemy->GetBodyHeight()*.5f, 1);
+                feedback.shake = .055f;
+                feedback.hitStop = .02f;
+            }
+        }
         if (!player.ConsumeAttackBox(box))
         {
             return feedback;
@@ -85,7 +98,7 @@ namespace Combat
 
         for (const std::unique_ptr<Enemy>& enemy : enemies)
         {
-            if (!enemy->Overlaps(box.left, box.top, box.right, box.bottom))
+            if (enemy->IsDamageLocked() || !enemy->Overlaps(box.left, box.top, box.right, box.bottom))
             {
                 continue;
             }
@@ -106,6 +119,7 @@ namespace Combat
             const bool behind = enemy->IsFacingLeft() ? player.GetFeetX() > enemy->GetFeetX()
                                                        : player.GetFeetX() < enemy->GetFeetX();
             const int popped = enemy->TakeHit(box.hit, player.GetFeetX(), behind && box.backAttackTarget == enemy.get());
+            feedback.foxCharge += 10 + 5 * popped;
             stamina.Add(StaminaPerHit + StaminaPerMark * popped);
             feedback.hitStop = std::max(feedback.hitStop, AttackHitStop[box.hit]);
             feedback.shake = std::max(feedback.shake, AttackShake[box.hit]);
@@ -163,6 +177,7 @@ namespace Combat
                 continue;
             }
             // 여기까지 오면 맞았다.
+            if (player.TakeDamage(box.damage, enemy->GetFeetX()))
             {
                 feedback.hitStop = std::max(feedback.hitStop, PlayerHurtHitStop);
                 feedback.shake = std::max(feedback.shake, PlayerHurtShake);
@@ -181,6 +196,12 @@ namespace Combat
             return feedback;
         }
 
+        return Detonate(x, y, enemies, plumBurst);
+    }
+
+    HitFeedback Detonate(float x, float y, EnemyList& enemies, PlumBurst& plumBurst)
+    {
+        HitFeedback feedback;
         plumBurst.Spawn(x, y, ExplosionBurstSize);
         feedback.hitStop = ExplosionHitStop;
         feedback.shake = ExplosionShake;

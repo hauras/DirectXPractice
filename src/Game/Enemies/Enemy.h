@@ -34,8 +34,8 @@ struct EnemyResources
     EnemySprites archer, shaman, meokgwi;
     Texture arrow, arrowImpact, orb, orbBurst, idleGwi, alertGwi, explodeGwi, burstGwi;
     Texture aimLine;
-    Texture summon, tigerRise, roar, pounce, slam, charge, wave;
-    Texture inkstone, appear, vanish, phase, paint, stroke, blob, splash;
+    Texture summon, tigerRise, tigerFury, roar, pounce, slam, charge, wave;
+    Texture painterWrath, inkstone, appear, vanish, phase, paint, stroke, blob, splash;
     bool LoadInkSprites(ID3D11Device* device, const std::wstring& folder);
     Texture ringTexture;
     Texture markTexture;
@@ -95,6 +95,7 @@ public:
     // 막았다. hit = 칼 몇 타인지 (0, 1, 2. 쿠나이는 0). 방패가 깨졌으면 true
     virtual bool BlockHit(int /*hit*/, float /*attackerX*/) { return false; }
     // 무거운 적은 주인공과 부딪혀도 밀리지 않는다 (주인공이 비켜난다).
+    virtual bool PushesPlayer() const { return IsHeavy(); }
     virtual bool IsHeavy() const { return false; }
 
     void AddMark();  // 매화 표식 하나 쌓기 (최대 3). 쿠나이가 박힐 때 부른다
@@ -107,6 +108,7 @@ public:
         float top = 0.0f;
         float right = 0.0f;
         float bottom = 0.0f;
+        float damage = 10.f;
     };
     bool ConsumeAttackBox(AttackBox& box)
     {
@@ -128,7 +130,9 @@ public:
     void DelayTurn(float duration) { turnLock = duration; }
 
     bool IsDead() const { return health <=0; }
+    bool IsAttacking() const { return state != State::Patrol; }
     float HealthRatio() const { return std::max(0, health) / static_cast<float>(stats.maxHealth); }
+    virtual bool IsDamageLocked() const { return false; }
     virtual bool IsBoss() const { return false; }
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
@@ -136,6 +140,7 @@ public:
     void TakeDamage(int damage, float attackerX);
 
 protected:
+    virtual int DamageTaken(int damage, int /*hp*/) const { return damage; }
     void DrawCue(SpriteRenderer& renderer, Cue cue, float x, float y, float w, float h,
                  float rotation = 0, bool flip = false) const;
     Enemy(const EnemyResources& resources, const EnemySprites& sprites, const EnemyStats& stats);
@@ -155,6 +160,7 @@ protected:
     // 맞은 것처럼 멈칫하고 밀려난다 (공격도 끊긴다). 방패가 깨질 때 자식이 더 길게 건다.
     void Stagger(float time, float knockback, float attackerX);
     // 자식이 특별한 그림(방패 무사의 막기 등)을 그리고 싶으면 true를 돌려주고 그림·칸을 채운다.
+    virtual bool DrawCustomBody(SpriteRenderer&, const SpriteTint&) const { return false; }
     virtual bool GetOverrideFrame(const Texture*& /*texture*/, UvRect& /*uv*/) const { return false; }
 
     // 움직임 바꾸기. 기본은 순찰·할퀴기 (졸개·방패 무사)

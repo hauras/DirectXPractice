@@ -15,6 +15,7 @@ namespace Combat
     {
         float hitStop = 0.0f;  // 게임을 멈출 시간 (초)
         float shake = 0.0f;    // 화면을 흔들 시간 (초). 길수록 처음 흔들림도 크다
+        int foxCharge = 0;
         bool perfectDodge = false;  // 완벽 회피가 됐다. Game이 슬로모션을 건다
     };
 
@@ -34,5 +35,6 @@ namespace Combat
     HitFeedback ResolveEnemyAttacks(Player& player, EnemyList& enemies, StaminaBar& stamina);
 
     // 폭화 쿠나이가 터졌으면 둘레의 모든 적에게 피해를 주고 매화 빛을 띄운다. 표식은 안 터뜨린다.
+    HitFeedback Detonate(float x, float y, EnemyList& enemies, PlumBurst& plumBurst);
     HitFeedback ResolveKunaiExplosion(Kunai& kunai, EnemyList& enemies, PlumBurst& plumBurst);
 }

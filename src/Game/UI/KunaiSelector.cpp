@@ -60,13 +60,13 @@ void KunaiSelector::Update(float deltaTime, KunaiKind newSelected, float newStam
     popTime = std::max(0.0f, popTime - deltaTime);
 }
 
-void KunaiSelector::Draw(SpriteRenderer& sr, const KunaiResources& kunaiResources, float screenHeight) const
+void KunaiSelector::Draw(SpriteRenderer& sr, const KunaiResources& kunaiResources, float screenHeight, bool awakened) const
 {
     for (int i = 0; i < SlotCount; ++i)
     {
         const KunaiKind kind = static_cast<KunaiKind>(i);
         const bool isSelected = kind == selected;
-        const bool ready = stamina >= GetKunaiInfo(kind).cost;  // 칸마다 자기 비용으로
+        const bool ready = stamina >= GetKunaiInfo(kind).Cost(awakened);  // 칸마다 자기 비용으로
         const float opacity = isSelected ? 1.0f : UnselectedOpacity;
 
         // 고른 칸은 바뀐 순간 가운데를 기준으로 톡 커진다.
@@ -84,9 +84,7 @@ void KunaiSelector::Draw(SpriteRenderer& sr, const KunaiResources& kunaiResource
                 false, UvRect{}, 0.0f, Solid(isSelected ? SelectedBack : BackColor, opacity));
 
         // 2. 쿠나이 그림. 가운데를 축으로 돌아가므로 칸 가운데에 놓고 돌린다.
-        const Texture& icon = kind == KunaiKind::Explosive ? kunaiResources.explosive
-                            : kind == KunaiKind::Piercing  ? kunaiResources.piercing
-                                                           : kunaiResources.normal;
+        const Texture& icon = kunaiResources.Sprite(kind, awakened);
         SpriteTint tint = ready ? SpriteTint{} : Solid(NotReadyColor);
         tint.opacity = opacity;
         const float iconWidth = IconWidth * scale;

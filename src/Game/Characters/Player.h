@@ -18,6 +18,10 @@ class StaminaBar;
 class Player : public CharacterBase
 {
 public:
+    void SetAwakened(bool active) { awakened = active; }
+    bool IsAwakened() const { return awakened; }
+    float FoxTailOpacity() const;
+    bool IsRunning() const { return state == State::Run || state == State::Dash; }
     // 스프라이트 시트와 효과음을 불러온다. 그림을 못 불러오면 false.
     // 소리는 못 불러와도 계속한다 (그 소리만 안 난다). audio는 Player보다 오래 살아 있어야 한다.
     bool Initialize(ID3D11Device* device, Audio& audio);
@@ -25,6 +29,12 @@ public:
     // 왼쪽 클릭 베기(3연타), 오른쪽 클릭 던지기, R 돌진, Shift 회피, 숫자키 쿠나이 고르기.
     void Update(const Input& input, float deltaTime, Kunai& kunai, StaminaBar& stamina);
 
+    bool TakeDamage(float damage, float attackerX);
+    float GetHealthRatio() const;
+    bool IsDead() const;
+    void RestoreHealth() { if (!IsDead()) health = maxHealth; }
+    void ResetSession();
+    bool DeathFinished() const;
     // 쿠나이를 놓는 순간의 던지기 요청. 쿠나이는 Game이 종류에 맞게 새로 만들어 던진다.
     // (Player가 직접 바꾸면 Update 도중에 자기가 들고 있는 Kunai&를 지워 버릴 수 있다)
     struct ThrowRequest
@@ -35,6 +45,7 @@ public:
         float directionY = 0.0f;
         KunaiKind kind = KunaiKind::Normal;
         bool dashOnStick = false;
+        bool awakened = false;
     };
     // 이번 프레임에 쿠나이를 놓았으면 요청을 담고 true를 한 번만 돌려준다.
     bool ConsumeThrow(ThrowRequest& request)
@@ -86,6 +97,15 @@ public:
         const Enemy* backAttackTarget = nullptr;
     };
     // 칼이 맞는 칸이 된 프레임에 한 번만 true. Combat이 적 몸과 겹치는지 본다.
+    float TailFlare() const;
+    bool ConsumeEcho(AttackBox& box, float& origin)
+    {
+        if (!echoPending) return false;
+        echoPending = false;
+        box = echoBox;
+        origin = echoX;
+        return true;
+    }
     bool ConsumeAttackBox(AttackBox& box)
     {
         if (!attackBoxPending)
@@ -108,9 +128,13 @@ public:
     }
 
 private:
+    bool awakened = false;
+    void UpdateMovement(const Input& input, float deltaTime, StaminaBar& stamina);
     enum class State
     {
         Idle,
+        Hurt,
+        Death,
         Run,
         Throw,
         Dash,
@@ -142,14 +166,30 @@ private:
     void UpdateDodge(float deltaTime);               // Dodge 상태일 때 매 프레임
     int GetJumpFrame() const;                        // 점프 상태와 속도에 맞는 시트 칸 (0~5)
 
+    float maxHealth = 100.0f;
+    float health = maxHealth;
+    float invincibleTimer = 0.0f;
+    float hurtDistance = 0.0f;
+    float deathFallTime = 0.0f;
+    bool hurtInAir = false;
+
+    Texture foxHair;
+    float hairTime = 0;
+    bool PrepareFoxHair(ID3D11Device* device);
+    void DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& sheet, const UvRect& uv,
+                  float rotation = 0, float specialX = 0, float specialY = 0) const;
     Texture idleTexture;
+    Texture hurtGroundTexture;
+    Texture hurtAirTexture;
+    Texture deathTexture;
     Texture runTexture;
     Texture throwTexture;
     Texture dashTexture;
     Texture jumpTexture;
     Texture attackTexture;
     Texture specialTexture;
-    void DrawSpecial(SpriteRenderer& renderer) const;
+    void DrawBody(SpriteRenderer& spriteRenderer) const;
+    void DrawSpecial(SpriteRenderer& renderer, const SpriteTint& tint) const;
     Texture doubleJumpTexture;
     Texture airThrowTexture, airSlashTexture;
     Texture blinkOutTexture, blinkInTexture;
@@ -164,7 +204,7 @@ private:
     bool TouchingWall() const;
     void ClimbWall(float direction, float deltaTime);
     void StartWallJump();
-    
+
     SpriteAnimation idleAnimation{4, 0.2f};
     SpriteAnimation runAnimation{8, 0.08f};
     SpriteAnimation throwAnimation{6, 0.025f, false};
@@ -185,6 +225,7 @@ private:
     bool kunaiReleased = false;  // 이번 던지기에서 쿠나이를 이미 놓았는지
     KunaiKind selectedKunai = KunaiKind::Normal;  // 숫자키로 고른 쿠나이
     KunaiKind throwKind = KunaiKind::Normal;      // 이번 던지기에 실제로 나갈 쿠나이 (스태미나가 모자라면 기본)
+    bool throwAwakened = false;
     bool throwPending = false;   // 쿠나이를 놓았는데 Game이 아직 안 가져갔는지
     ThrowRequest pendingThrow;
 
@@ -199,6 +240,16 @@ private:
 
     // 베기 궤적 (slash_vfx.png, 가로 4 × 세로 3칸: 줄 = 타, 칸 = 시작 → 가득 → 흩어짐 → 사라짐).
     // 띄운 자리에 그대로 남아서 흐려진다. 주인공이 움직여도 따라가지 않는다.
+    Texture foxCombo, foxSpecial;
+    bool foxAttack = false;
+    int foxSlash = -1;
+    void DrawFoxAttack(SpriteRenderer& renderer, const SpriteTint& tint) const;
+    void DrawFoxSlash(SpriteRenderer& renderer, bool behind) const;
+    void DrawEcho(SpriteRenderer& renderer) const;
+    static constexpr float EchoDelay = .085f;
+    AttackBox echoBox;
+    bool echoPending = false, echoLeft = false;
+    float echoTime = -1, echoX = 0, echoY = 0;
     Texture slashTexture;
     bool slashActive = false;
     bool quickDrawSlash = false;
@@ -208,7 +259,7 @@ private:
     float slashFeetY = 0.0f;
     bool slashFacingLeft = false;
     bool canDoubleJump = false;  // 지금 2단 점프를 쓸 수 있는지 (땅에 닿거나 돌진이 도착하면 다시 생긴다)
-    
+
     float dashStartX = 0.0f;     // 돌진을 시작한 발 위치
     float dashStartY = 0.0f;
     float dashTargetX = 0.0f;    // 돌진을 누른 순간 정한 도착 지점 (발 위치)
@@ -224,6 +275,8 @@ private:
     // 효과음 (출처는 assets/sounds/SOURCES.md)
     Audio* audio = nullptr;
     Audio::SoundId throwSound = Audio::InvalidSound;
+    Audio::SoundId hurtSound = Audio::InvalidSound;
+    Audio::SoundId deathSound = Audio::InvalidSound;
     Audio::SoundId slashSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};
     // 발소리 3개를 돌아가며 튼다 (덜 기계적으로 들리게)
     Audio::SoundId footstepSounds[3] = {Audio::InvalidSound, Audio::InvalidSound, Audio::InvalidSound};

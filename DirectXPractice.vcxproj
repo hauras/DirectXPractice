@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -172,14 +172,34 @@
     <ClCompile Include="src\Game\Cinematics\ForestDialogue.cpp" />
     <ClCompile Include="src\Game\Cinematics\Dialogue.cpp" />
     <ClCompile Include="src\Game\Cinematics\Cutscene.cpp" />
+    <ClCompile Include="src\Game\Save\SaveManager.cpp" />
+    <ClCompile Include="src\Game\GameMusic.cpp" />
+    <ClCompile Include="src\Game\Awakening.cpp" />
+    <ClCompile Include="src\Game\Characters\PlayerAnimation.cpp" />
+    <ClCompile Include="src\Game\Characters\FoxHair.cpp" />
+    <ClCompile Include="src\Game\Characters\FoxAttack.cpp" />
+    <ClCompile Include="src\Game\Characters\PlayerCombat.cpp" />
+    <ClCompile Include="src\Game\Characters\PlayerDash.cpp" />
+    <ClCompile Include="src\Game\Characters\PlayerMovement.cpp" />
+    <ClCompile Include="src\Game\Enemies\EnemyFactory.cpp" />
+    <ClCompile Include="src\Game\Enemies\Boss\BossPattern.cpp" />
+    <ClCompile Include="src\Game\Enemies\Boss\BossBase.cpp" />
+    <ClCompile Include="src\Game\Enemies\Boss\InkPainter.cpp" />
+    <ClCompile Include="src\Game\Enemies\Boss\InkTiger.cpp" />
+    <ClCompile Include="src\Game\UI\GameHUD.cpp" />
+    <ClCompile Include="src\Game\World\FoxfireShrine.cpp" />
+    <ClCompile Include="src\Game\World\Camera2D.cpp" />
     <ClCompile Include="src\Game\Game.cpp" />
     <ClCompile Include="src\Game\Effects\PlumBurst.cpp" />
+    <ClCompile Include="src\Game\UI\MainMenu.cpp" />
+    <ClCompile Include="src\Game\UI\HealthBar.cpp" />
     <ClCompile Include="src\Game\UI\StaminaBar.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Game\Effects\DashEffects.cpp" />
     <ClCompile Include="src\Game\Effects\Dust.cpp" />
     <ClCompile Include="src\Core\Audio.cpp" />
     <ClCompile Include="src\Game\Kunai\Kunai.cpp" />
+    <ClCompile Include="src\Game\Kunai\FoxKunai.cpp" />
     <ClCompile Include="src\Game\Kunai\ExplosiveKunai.cpp" />
     <ClCompile Include="src\Game\UI\KunaiSelector.cpp" />
     <ClCompile Include="src\Game\Kunai\PiercingKunai.cpp" />
@@ -199,6 +219,7 @@
     <ClInclude Include="src\Game\Effects\DashEffects.h" />
     <ClInclude Include="src\Game\Effects\Dust.h" />
     <ClInclude Include="src\Game\Combat.h" />
+    <ClInclude Include="src\Game\Enemies\InkMove.h" />
     <ClInclude Include="src\Game\Enemies\InkEnemy.h" />
     <ClInclude Include="src\Game\Enemies\InkRaider.h" />
     <ClInclude Include="src\Game\Enemies\Crow.h" />
@@ -207,10 +228,28 @@
     <ClInclude Include="src\Game\Cinematics\ForestDialogue.h" />
     <ClInclude Include="src\Game\Cinematics\Dialogue.h" />
     <ClInclude Include="src\Game\Cinematics\Cutscene.h" />
+    <ClInclude Include="src\Game\Save\SaveData.h" />
+    <ClInclude Include="src\Game\Save\SaveManager.h" />
+    <ClInclude Include="src\Game\GameMusic.h" />
+    <ClInclude Include="src\Game\Awakening.h" />
+    <ClInclude Include="src\Game\Characters\PlayerTuning.h" />
+    <ClInclude Include="src\Game\Enemies\EnemyFactory.h" />
+    <ClInclude Include="src\Game\Enemies\EnemyType.h" />
+    <ClInclude Include="src\Game\Enemies\Boss\BossPattern.h" />
+    <ClInclude Include="src\Game\Enemies\Boss\BossBase.h" />
+    <ClInclude Include="src\Game\Enemies\Boss\InkPainter.h" />
+    <ClInclude Include="src\Game\Enemies\Boss\InkTiger.h" />
+    <ClInclude Include="src\Game\Effects\FadeEffect.h" />
+    <ClInclude Include="src\Game\UI\GameHUD.h" />
+    <ClInclude Include="src\Game\World\FoxfireShrine.h" />
+    <ClInclude Include="src\Game\World\Camera2D.h" />
     <ClInclude Include="src\Game\Game.h" />
     <ClInclude Include="src\Game\Effects\PlumBurst.h" />
+    <ClInclude Include="src\Game\UI\MainMenu.h" />
+    <ClInclude Include="src\Game\UI\HealthBar.h" />
     <ClInclude Include="src\Game\UI\StaminaBar.h" />
     <ClInclude Include="src\Game\Kunai\Kunai.h" />
+    <ClInclude Include="src\Game\Kunai\FoxKunai.h" />
     <ClInclude Include="src\Game\Kunai\ExplosiveKunai.h" />
     <ClInclude Include="src\Game\UI\KunaiSelector.h" />
     <ClInclude Include="src\Game\Kunai\PiercingKunai.h" />
@@ -252,7 +291,7 @@
     <CopyFileToFolders Include="assets\sprites\hero_jump.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sprites\hero_attack.png;assets\sprites\hero_special.png">
+    <CopyFileToFolders Include="assets\sprites\hero_attack.png;assets\sprites\hero_special.png;assets\sprites\hero_fox_combo.png;assets\sprites\hero_fox_special.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_double_jump.png">
@@ -264,10 +303,16 @@
     <CopyFileToFolders Include="assets\sprites\plum_burst.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_hurt_ground.png;assets\sprites\hero_hurt_air.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\health_bar_frame.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\stamina_bar_frame.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sprites\ui_white.png">
+    <CopyFileToFolders Include="assets\sprites\ui_white.png;assets\sprites\hero_awakened_concept.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\fx_glow.png">
@@ -284,6 +329,15 @@
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\dust.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\nine_tails.wav;assets\sounds\foxfire.wav;assets\sounds\opening_fox_seal.wav;assets\sounds\plum_forest_moon.wav;assets\sounds\fortress_silent_halls.wav;assets\sounds\tiger_ink_fury.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\hero_death.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\player_hurt.wav;assets\sounds\player_fall.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sounds\ink_spawn.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
@@ -327,7 +381,7 @@
     <CopyFileToFolders Include="assets\sounds\footstep_3.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sprites\kunai.png">
+    <CopyFileToFolders Include="assets\sprites\kunai.png;assets\sprites\kunai_awakened_normal.png;assets\sprites\kunai_awakened_explosive.png;assets\sprites\kunai_awakened_piercing.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\kunai_explosive_plum.png">
@@ -390,6 +444,15 @@
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\backgrounds\stage1\room-a.png">
       <DestinationFolders>$(OutDir)assets\backgrounds\stage1</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sprites\foxfire_shrine_inactive.png;assets\sprites\foxfire_shrine_ignite.png;assets\sprites\foxfire_shrine_idle.png">
+      <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\sounds\foxfire_bell.wav">
+      <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
+    </CopyFileToFolders>
+    <CopyFileToFolders Include="assets\menu\main_fortress.png;assets\menu\logo.png">
+      <DestinationFolders>$(OutDir)assets\menu</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\petal.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>

@@ -48,6 +48,9 @@ bool KunaiResources::Load(ID3D11Device* device)
     if (!normal.Load(device, folder + L"kunai.png") ||
         !explosive.Load(device, folder + L"kunai_explosive_plum.png") ||
         !piercing.Load(device, folder + L"kunai_piercing.png") ||
+        !fox[0].Load(device, folder + L"kunai_awakened_normal.png") ||
+        !fox[1].Load(device, folder + L"kunai_awakened_explosive.png") ||
+        !fox[2].Load(device, folder + L"kunai_awakened_piercing.png") ||
         !trail.Load(device, folder + L"dash_streak.png") ||
         !pierceTrail.Load(device, folder + L"pierce_trail.png") ||
         !pierceImpact.Load(device, folder + L"pierce_impact.png"))
@@ -58,17 +61,17 @@ bool KunaiResources::Load(ID3D11Device* device)
     return true;
 }
 
-std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources)
+std::unique_ptr<Kunai> CreateKunai(KunaiKind kind, const KunaiResources& resources, bool awakened)
 {
     switch (kind)
     {
     case KunaiKind::Explosive:
-        return std::make_unique<ExplosiveKunai>(resources);
+        return std::make_unique<ExplosiveKunai>(resources, awakened);
     case KunaiKind::Piercing:
-        return std::make_unique<PiercingKunai>(resources);
+        return std::make_unique<PiercingKunai>(resources, awakened);
     case KunaiKind::Normal:
     default:
-        return std::make_unique<Kunai>(resources);
+        return std::make_unique<Kunai>(resources, awakened);
     }
 }
 
@@ -76,6 +79,17 @@ void Kunai::ThrowAt(float sx, float sy, float aimX, float aimY, const Level& lev
 {
     const float dx = aimX - sx, dy = aimY - sy;
     const float length = std::sqrt(dx * dx + dy * dy);
+    for (const auto& seal : level.seals)
+    {
+        if (std::hypot(seal.x-aimX, seal.y-aimY) <= 50.f && std::hypot(seal.x-sx,seal.y-sy)>40.f)
+        {
+            Throw(sx,sy,seal.x-sx,seal.y-sy);
+            aimedSeal = true;
+            sealX = seal.x;
+            sealY = seal.y;
+            return;
+        }
+    }
     const bool terrain = level.IsSolidAt(aimX, aimY);
     float best = AimRadius * AimRadius;
     float vx = dx, vy = dy;
@@ -109,6 +123,7 @@ void Kunai::Throw(float startX, float startY, float newDirectionX, float newDire
     {
         return;
     }
+    stoneHit = onSeal = aimedSeal = false;
     directionX = newDirectionX / length;
     directionY = newDirectionY / length;
 
@@ -131,6 +146,7 @@ void Kunai::Throw(float startX, float startY, float newDirectionX, float newDire
 
 void Kunai::Remove()
 {
+    stoneHit = onSeal = false;
     state = State::None;
     dashRequested = false;
     stuckEnemy = nullptr;
@@ -146,6 +162,10 @@ bool Kunai::ConsumeDashRequest()
 
 void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
 {
+    // 벼루가 노출되거나 사라질 때, 이미 날아가던 쿠나이에 잘못된 조준 보정이 남지 않도록 한다.
+    if (aimedSeal && std::none_of(level.seals.begin(),level.seals.end(),[&](const Level::Seal& s)
+        { return s.x==sealX && s.y==sealY; }))
+        aimedSeal = false;
     UpdateEffects(deltaTime);  // 어떤 상태든 자식 이펙트(관통 섬광)의 시간은 흐른다
 
     if (state != State::Flying)
@@ -162,6 +182,7 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
     }
     if (state == State::Stuck)
     {
+        if (onSeal && level.seals.empty()) { Remove(); return; }
         UpdateStuck(deltaTime);  // 벽·바닥에 박힌 것도
         return;
     }
@@ -217,17 +238,35 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
         const float sampleY = tipY + directionY * travelled;
         if (outsideMap(sampleX, sampleY))
         {
+            x = sampleX - directionX * TipDistance;
+            y = sampleY - directionY * TipDistance;
             Remove();
             return;
         }
 
+        for (const auto& seal : level.seals)
+        {
+            if (aimedSeal && (seal.x!=sealX || seal.y!=sealY)) continue;
+            if (std::hypot(seal.x-launchX,seal.y-launchY) <= 40.f ||
+                std::hypot(sampleX-seal.x,sampleY-seal.y) > 29.f) continue;
+            surfaceX = seal.x;
+            surfaceY = seal.y;
+            normalY = -1;
+            x = surfaceX-directionX*TipDistance;
+            y = surfaceY-directionY*TipDistance;
+            stoneHit = seal.stone;
+            onSeal = true;
+            state = State::Stuck;
+            UpdateTrailEnd();
+            return;
+        }
         Level::SolidRect hitRect;
         const bool hitTerrain = level.FindSolidAt(sampleX, sampleY, hitRect);
         // 지형을 직접 찍으면 기존 점 판정을 유지한다.
         const float radius = terrainAim ? 0.0f : HitRadius;
         for (const std::unique_ptr<Enemy>& enemy : enemies)
         {
-            if (hitTerrain)
+            if (hitTerrain || (aimedSeal && !level.seals.empty()))
                 break;
             if (!enemy->Overlaps(sampleX - radius, sampleY - radius, sampleX + radius, sampleY + radius))
             {
@@ -313,7 +352,7 @@ void Kunai::ForgetEnemy(const Enemy* enemy)
 {
     if (state == State::StuckEnemy && stuckEnemy == enemy)
     {
-        Remove();
+        Recall();
     }
 }
 
@@ -340,6 +379,8 @@ void Kunai::Draw(SpriteRenderer& spriteRenderer) const
         const float centerX = trailEndX - directionX * trailLength * 0.5f;
         const float centerY = trailEndY - directionY * trailLength * 0.5f;
         SpriteTint tint = style.tint;
+        if (awakened)
+            tint = Kind() == KunaiKind::Piercing ? SpriteTint{.78f,.62f,1,.42f,1} : SpriteTint{1,.22f,.64f,.76f,1};
         tint.opacity = style.tint.opacity * trailTimeRemaining / TrailLife;  // 박히면 짧게 흐려진다
         spriteRenderer.Draw(*style.texture, centerX - trailLength * 0.5f, centerY - style.height * 0.5f,
                             trailLength, style.height, false, UvRect{}, rotation, tint);
