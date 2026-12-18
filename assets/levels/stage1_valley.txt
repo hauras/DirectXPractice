@@ -53,3 +53,7 @@ hazard 1280 848 1760 1088 1850 748
 // Ink decals (left top signed-width height opacity)
 ink creeping-roots 376 514 -190 140 .81
 ink ceiling-drips 628 100 369 185 .89
+
+// 방 규칙 (World/Level.h 설명 참고)
+hint dash 575 800
+hint dash 1760 1990

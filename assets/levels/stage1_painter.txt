@@ -32,3 +32,7 @@ ink ceiling-drips 737 -25 544 310 .99
 ink creeping-roots 297 351 -218 214 .94
 ink puddle 411 435 488 127 .95
 ink creeping-roots 827 308 262 256 .96
+
+// 방 규칙 (World/Level.h 설명 참고)
+music painter
+room finale

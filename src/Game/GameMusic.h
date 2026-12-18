@@ -1,5 +1,6 @@
 #pragma once
 #include "Game/Enemies/Enemy.h"
+#include "Game/World/Level.h"
 #include <string>
 
 class Audio;
@@ -8,7 +9,7 @@ class GameMusic
 {
 public:
     void Initialize(Audio& audio);
-    void EnterRoom(const std::string& room);
+    void EnterRoom(Level::Music room);
     void FadeToSilence(float dt);
     void Update(float dt, bool opening, bool dialogue, bool rising,
                 const EnemyList& enemies, float x, float y, bool awakened = false);

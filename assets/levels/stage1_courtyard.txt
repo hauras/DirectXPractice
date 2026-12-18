@@ -66,3 +66,6 @@ rect 1440 478 1600 494
 // Ink decals (left top signed-width height opacity)
 ink puddle 917 841 169 64 .81
 ink creeping-roots 1281 692 -155 215 .8
+
+// 방 규칙 (World/Level.h 설명 참고)
+hunt courtyard
