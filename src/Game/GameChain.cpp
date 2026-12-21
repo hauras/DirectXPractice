@@ -4,26 +4,51 @@
 #include <algorithm>
 #include <cmath>
 
+namespace
+{
+    constexpr float ChainRange = 480.0f;   // 연쇄로 노릴 수 있는 최대 거리
+    constexpr float MarkedBonus = 120.0f;  // 표식이 있는 적은 이만큼 가깝게 친다
+}
+
 const Enemy* Game::ChainTarget() const
 {
-    if (chain.remaining<=0 || !player.CanChain()) return nullptr;
-    // A manual throw always owns R until it is spent or its target dies.
+    if (chain.remaining <= 0 || !player.CanChain())
+        return nullptr;
+
+    // 직접 던진 쿠나이가 있으면, 다 쓰거나 박힌 적이 죽을 때까지 R은 그 쿠나이가 쓴다.
     if (kunai->IsActive() && !(kunai->IsStuckInEnemy() && kunai->GetStuckEnemy()->IsDead()))
         return nullptr;
-    const float x = player.GetFeetX(), y = player.GetFeetY()-player.GetBodyHeight()*.5f;
+
+    const float x = player.GetFeetX();
+    const float y = player.GetFeetY() - player.GetBodyHeight() * 0.5f;
     const Enemy* target = nullptr;
-    float best = 481.f;
+    float best = ChainRange + 1.0f;
     for (const auto& enemy : enemies)
     {
-        if (enemy->IsDead() || enemy->IsBoss() || enemy->IsDamageLocked()) continue;
-        const float ex = enemy->GetFeetX(), ey = enemy->GetFeetY()-enemy->GetBodyHeight()*.5f;
-        const float distance = std::hypot(ex-x,ey-y);
-        if (distance<1 || distance>480 || ex<camera.X() || ex>camera.X()+screenWidth ||
-            ey<camera.Y() || ey>camera.Y()+screenHeight || level.IsPathBlocked(x,y,ex,ey)) continue;
-        float landingX,side;
-        if (!player.FindDashLanding(*enemy,landingX,side)) continue;
-        const float score = distance - (enemy->GetMarkCount()>0 ? 120.f : 0.f);
-        if (score<best)
+        if (enemy->IsDead() || enemy->IsBoss() || enemy->IsDamageLocked())
+            continue;
+
+        const float ex = enemy->GetFeetX();
+        const float ey = enemy->GetFeetY() - enemy->GetBodyHeight() * 0.5f;
+        const float distance = std::hypot(ex - x, ey - y);
+        if (distance < 1.0f || distance > ChainRange)
+            continue;
+
+        // 화면 밖의 적과 벽 너머의 적은 고르지 않는다.
+        const bool onScreen = ex >= camera.X() && ex <= camera.X() + screenWidth &&
+                              ey >= camera.Y() && ey <= camera.Y() + screenHeight;
+        if (!onScreen || level.IsPathBlocked(x, y, ex, ey))
+            continue;
+
+        // 적 앞뒤에 설 자리가 없으면 돌진할 수 없다.
+        float landingX = 0.0f;
+        float side = 0.0f;
+        if (!player.FindDashLanding(*enemy, landingX, side))
+            continue;
+
+        // 표식이 있는 적을 먼저 노리도록 거리 점수를 낮춘다.
+        const float score = distance - (enemy->GetMarkCount() > 0 ? MarkedBonus : 0.0f);
+        if (score < best)
         {
             target = enemy.get();
             best = score;

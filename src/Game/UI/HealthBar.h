@@ -7,7 +7,7 @@ class HealthBar
 {
 public:
     bool Initialize(ID3D11Device* device);
-    void Draw(SpriteRenderer* sprintRenderer, float healthRatio) const;
+    void Draw(SpriteRenderer* spriteRenderer, float healthRatio) const;
 private:
 
     Texture frameTexture;
