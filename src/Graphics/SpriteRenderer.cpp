@@ -251,23 +251,20 @@ bool SpriteRenderer::CreateStates(ID3D11Device* device)
 
 void SpriteRenderer::SetAdditive(bool additive)
 {
-    if (context)
-    {
-        context->OMSetBlendState(additive ? additiveBlend.Get() : alphaBlend.Get(), nullptr, 0xFFFFFFFF);
-    }
+    wantAdditive = additive;
 }
 
 void SpriteRenderer::SetSmooth(bool smooth)
 {
-    if (context)
-    {
-        context->PSSetSamplers(0, 1, smooth ? linearSampler.GetAddressOf() : pointSampler.GetAddressOf());
-    }
+    wantSmooth = smooth;
 }
 
 void SpriteRenderer::Begin(ID3D11DeviceContext* deviceContext, float width, float height)
 {
     context = deviceContext;
+    hasView = false;
+    wantSmooth = boundSmooth = false;
+    wantAdditive = boundAdditive = false;
     screenWidth = width;
     screenHeight = height;
 
@@ -295,14 +292,35 @@ void SpriteRenderer::Draw(const Texture& texture, float x, float y, float width,
         return;
     }
 
-    ID3D11ShaderResourceView* const textureViews[] = {texture.GetShaderResourceView()};
-    context->PSSetShaderResources(0, 1, textureViews);
+    const float left = (x + cameraOffsetX)*zoom + screenWidth*(1-zoom)*.5f;
+    const float top = (y + cameraOffsetY)*zoom + screenHeight*(1-zoom)*.62f;
+    const float w = width*zoom, h = height*zoom;
+    // 회전한 사각형은 꼭짓점이 화면 안으로 들어올 수 있으므로 제외하지 않는다.
+    if (rotation == 0.f && w >= 0 && h >= 0 &&
+        (left >= screenWidth || top >= screenHeight || left+w <= 0 || top+h <= 0))
+        return;
+
+    if (wantSmooth != boundSmooth)
+    {
+        context->PSSetSamplers(0, 1, wantSmooth ? linearSampler.GetAddressOf() : pointSampler.GetAddressOf());
+        boundSmooth = wantSmooth;
+    }
+    if (wantAdditive != boundAdditive)
+    {
+        context->OMSetBlendState(wantAdditive ? additiveBlend.Get() : alphaBlend.Get(), nullptr, 0xFFFFFFFF);
+        boundAdditive = wantAdditive;
+    }
+    auto* view = texture.GetShaderResourceView();
+    if (!hasView || view != boundView)
+    {
+        context->PSSetShaderResources(0, 1, &view);
+        boundView = view;
+        hasView = true;
+    }
 
     const SpriteConstants constants = {
         screenWidth, screenHeight,
-        (x + cameraOffsetX)*zoom + screenWidth*(1-zoom)*.5f,
-        (y + cameraOffsetY)*zoom + screenHeight*(1-zoom)*.62f,
-        width*zoom, height*zoom,
+        left, top, w, h,
         flipX ? 1.0f : 0.0f, rotation,
         uv.u, uv.v,
         uv.width, uv.height,

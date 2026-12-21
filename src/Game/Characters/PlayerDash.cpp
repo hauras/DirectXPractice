@@ -17,13 +17,14 @@ using namespace PlayerTuning;
 
 bool Player::TryStartDash(const Input& input, Kunai& kunai)
 {
-    if (input.WasPressed(DashKey))
+    if (input.WasPressed(DashKey) && !kunai.IsChain())
         kunai.RequestDash();
     return kunai.ConsumeDashRequest() && StartDash(kunai);
 }
 
 bool Player::StartDash(const Kunai& kunai)
 {
+    executing = false;
     backTarget = nullptr;
     dashAttackQueued = false;
     // 쿠나이가 박힌 면에 따라 설 자리를 정한다.
@@ -106,6 +107,14 @@ bool Player::StartDash(const Kunai& kunai)
 
 bool Player::AimDashAtEnemy(const Enemy& enemy)
 {
+    if (!FindDashLanding(enemy,dashTargetX,dashEnemySide)) return false;
+    dashTargetY = enemy.GetFeetY();
+    facingLeft = dashEnemySide > 0;
+    return true;
+}
+
+bool Player::FindDashLanding(const Enemy& enemy,float& landingX,float& landingSide) const
+{
     if (enemy.IsDead())
         return false;
     const float rear = enemy.IsFacingLeft() ? 1.0f : -1.0f;
@@ -120,10 +129,8 @@ bool Player::AimDashAtEnemy(const Enemy& enemy)
                           (enemy.NeedsFooting() && !level->IsSolidAt(x, y + 1)) ||
                           level->FindHazardAt(x, y) || level->HitPendulum(x, y, bodyHalfWidth, bodyHeight)))
                 continue;
-            dashEnemySide = side;
-            dashTargetX = x;
-            dashTargetY = y;
-            facingLeft = side > 0;
+            landingSide = side;
+            landingX = x;
             return true;
         }
     }
@@ -140,7 +147,7 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
         {
             ApplyGravity(deltaTime);
         }
-        if (dashTime >= DashArriveTime)
+        if (dashTime >= (executing ? .115f : DashArriveTime))
         {
             if (TouchingWall())
             {
@@ -229,8 +236,18 @@ void Player::UpdateDash(float deltaTime, Kunai& kunai)
             backTime = BackAttackWindow;
             target->DelayTurn(BackAttackWindow + 0.1f);
         }
+        if (reached && target && backTarget == target && target->ExecuteFrom(feetX))
+        {
+            executing = executionPending = true;
+            executionX = target->GetFeetX();
+            executionY = target->GetFeetY()-target->GetBodyHeight()*.55f;
+            backTarget = nullptr;
+            dashAttackQueued = false;
+        }
+        else if (reached && target && kunai.IsChain())
+            dashAttackQueued = true;
         kunai.Recall();  // 도착하면 쿠나이 회수
-        quickDrawTime = reached ? BackAttackWindow : 0.0f;
+        quickDrawTime = reached && !executing ? BackAttackWindow : 0.0f;
         airSlashUsed = false;
         dashArrived = true;
         canDoubleJump = true;  // 공중에서 도착해도 2단 점프로 이어 갈 수 있다

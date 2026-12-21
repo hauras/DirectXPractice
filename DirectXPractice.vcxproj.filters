@@ -68,6 +68,9 @@
       <Filter>src\Game\Enemies</Filter>
     </ClCompile>
     <Filter Include="src\Game\Cinematics" />
+    <ClCompile Include="src\Game\Cinematics\AwakeningPrelude.cpp">
+      <Filter>src\Game\Cinematics</Filter>
+    </ClCompile>
     <ClCompile Include="src\Game\Cinematics\Ending.cpp">
       <Filter>src\Game\Cinematics</Filter>
     </ClCompile>
@@ -127,6 +130,15 @@
     </ClCompile>
     <ClCompile Include="src\Game\World\Camera2D.cpp">
       <Filter>src\Game\World</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\GameCombat.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\GameDraw.cpp">
+      <Filter>src\Game</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Game\GameRooms.cpp">
+      <Filter>src\Game</Filter>
     </ClCompile>
     <ClCompile Include="src\Game\Game.cpp">
       <Filter>src\Game</Filter>
@@ -202,6 +214,9 @@
     </ClInclude>
     <ClInclude Include="src\Game\Enemies\ShieldGuardian.h">
       <Filter>src\Game\Enemies</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Game\Cinematics\AwakeningPrelude.h">
+      <Filter>src\Game\Cinematics</Filter>
     </ClInclude>
     <ClInclude Include="src\Game\Cinematics\Ending.h">
       <Filter>src\Game\Cinematics</Filter>

@@ -15,6 +15,8 @@ public:
     void SetShakeEnabled(bool enabled) { shakeEnabled = enabled; }
     void UpdateShake(float deltaTime);
     void Apply(SpriteRenderer& renderer) const;
+    float ShakeX() const { return shakeEnabled ? shakeX : 0; }
+    float ShakeY() const { return shakeEnabled ? shakeY : 0; }
     float X() const { return cameraX; }
     float Y() const { return cameraY; }
 

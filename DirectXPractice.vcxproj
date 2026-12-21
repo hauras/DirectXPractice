@@ -169,6 +169,7 @@
     <ClCompile Include="src\Game\Enemies\Crow.cpp" />
     <ClCompile Include="src\Game\Enemies\Enemy.cpp" />
     <ClCompile Include="src\Game\Enemies\ShieldGuardian.cpp" />
+    <ClCompile Include="src\Game\Cinematics\AwakeningPrelude.cpp" />
     <ClCompile Include="src\Game\Cinematics\Ending.cpp" />
     <ClCompile Include="src\Game\Cinematics\PainterIntro.cpp" />
     <ClCompile Include="src\Game\Cinematics\ForestDialogue.cpp" />
@@ -192,6 +193,10 @@
     <ClCompile Include="src\Game\World\FoxfireShrine.cpp" />
     <ClCompile Include="src\Game\World\Camera2D.cpp" />
     <ClCompile Include="src\Game\Game.cpp" />
+    <ClCompile Include="src\Game\GameCombat.cpp" />
+    <ClCompile Include="src\Game\GameChain.cpp" />
+    <ClCompile Include="src\Game\GameDraw.cpp" />
+    <ClCompile Include="src\Game\GameRooms.cpp" />
     <ClCompile Include="src\Game\Effects\PlumBurst.cpp" />
     <ClCompile Include="src\Game\UI\MainMenu.cpp" />
     <ClCompile Include="src\Game\UI\HealthBar.cpp" />
@@ -227,6 +232,7 @@
     <ClInclude Include="src\Game\Enemies\Crow.h" />
     <ClInclude Include="src\Game\Enemies\Enemy.h" />
     <ClInclude Include="src\Game\Enemies\ShieldGuardian.h" />
+    <ClInclude Include="src\Game\Cinematics\AwakeningPrelude.h" />
     <ClInclude Include="src\Game\Cinematics\Ending.h" />
     <ClInclude Include="src\Game\Cinematics\PainterIntro.h" />
     <ClInclude Include="src\Game\Cinematics\ForestDialogue.h" />
@@ -334,7 +340,7 @@
     <CopyFileToFolders Include="assets\sprites\dust.png">
       <DestinationFolders>$(OutDir)assets\sprites</DestinationFolders>
     </CopyFileToFolders>
-    <CopyFileToFolders Include="assets\sounds\nine_tails.wav;assets\sounds\foxfire.wav;assets\sounds\opening_fox_seal.wav;assets\sounds\plum_forest_moon.wav;assets\sounds\fortress_silent_halls.wav;assets\sounds\tiger_ink_fury.wav">
+    <CopyFileToFolders Include="assets\sounds\chain_flight.wav;assets\sounds\chain_cut.wav;assets\sounds\chain_finish.wav;assets\sounds\fox_heartbeat.wav;assets\sounds\nine_tails.wav;assets\sounds\foxfire.wav;assets\sounds\opening_fox_seal.wav;assets\sounds\plum_forest_moon.wav;assets\sounds\fortress_silent_halls.wav;assets\sounds\tiger_ink_fury.wav">
       <DestinationFolders>$(OutDir)assets\sounds</DestinationFolders>
     </CopyFileToFolders>
     <CopyFileToFolders Include="assets\sprites\hero_death.png">

@@ -16,8 +16,10 @@ public:
     int Gauge() const { return gauge; }
     bool Presenting() const { return intro > 0; }
     bool Remembering() const { return intro > IntroDuration; }
+    bool Rising() const { return intro > 0 && intro <= RiseDuration; }
+    float RiseProgress() const { return Rising() ? 1.f-intro/RiseDuration : 0.f; }
     void AdvanceIntro(float dt, bool skip);
-    void Activate(Player& player, bool first);
+    void Activate(Player& player, bool first, bool shortIntro = false);
     // 마지막 일격이 끝난 프레임에 true.
     bool Update(float dt, bool pressed, Player& player, EnemyList& enemies, const Level& level, PlumBurst& burst);
     void Charge(int amount);
@@ -27,7 +29,8 @@ public:
 
 private:
     static constexpr float Duration = 8.f;
-    static constexpr float IntroDuration = 3.f;
+    static constexpr float RiseDuration = 2.2f;
+    static constexpr float IntroDuration = 3.f + RiseDuration;
     static constexpr float LineDuration = 3.4f;
     static constexpr int LineCount = 3;
     static constexpr float MemoryDuration = LineDuration * LineCount;
@@ -40,5 +43,5 @@ private:
     TextRenderer lines[LineCount], skipHint;
     TextRenderer title, vow, hint, ready, release, building;
     Audio* audio = nullptr;
-    int chime = -1, slash = -1, bell = -1;
+    int chime = -1, slash = -1;
 };

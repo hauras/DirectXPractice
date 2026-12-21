@@ -139,6 +139,7 @@ void Kunai::Throw(float startX, float startY, float newDirectionX, float newDire
     normalX = 0.0f;
     normalY = 0.0f;
     stuckEnemy = nullptr;  // 새로 던지면 예전에 박혔던 적은 잊는다
+    chain = false;
     dashRequested = false;
     terrainAim = false;
     state = State::Flying;
@@ -148,6 +149,7 @@ void Kunai::Remove()
 {
     stoneHit = onSeal = false;
     state = State::None;
+    chain = false;
     dashRequested = false;
     stuckEnemy = nullptr;
 }
@@ -191,7 +193,7 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
         return;
     }
 
-    const float distance = Speed * deltaTime;
+    const float distance = Speed * (chain ? 1.5f : 1.f) * deltaTime;
     const float tipX = x + directionX * TipDistance;
     const float tipY = y + directionY * TipDistance;
 
@@ -297,6 +299,7 @@ void Kunai::Update(float deltaTime, const Level& level, EnemyList& enemies)
             stickOffsetX = x - stuckEnemy->GetFeetX();
             stickOffsetY = y - stuckEnemy->GetFeetY();
             state = State::StuckEnemy;
+            if (chain) RequestDash();
             return;
         }
         if (!hitTerrain)

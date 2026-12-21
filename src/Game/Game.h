@@ -9,6 +9,7 @@
 #include "Game/Cinematics/Cutscene.h"
 #include "Game/Cinematics/PainterIntro.h"
 #include "Game/Cinematics/Ending.h"
+#include "Game/Cinematics/AwakeningPrelude.h"
 #include "Game/Cinematics/ForestDialogue.h"
 #include "Game/Enemies/Enemy.h"
 #include "Game/Kunai/Kunai.h"
@@ -47,12 +48,27 @@ public:
     void SetFullscreen(bool value) { menu.SetFullscreen(value); }
 
 private:
+    static constexpr const char* StartMap = "stage1_room_a.txt";
+    static constexpr float FadeOutTime = .2f;
+    static constexpr float FadeInTime = .25f;
     bool StartNewGame();
     MainMenu menu;
     bool inMenu = true;
     bool paused = false;
     double playTime = 0;
     RunRecord record;
+    struct ChainState
+    {
+        int links = 0;
+        float linkTimeout = 0;
+        float remaining = 0;
+        float cut = 0, x = 0, y = 0;
+    } chain;
+    Audio::SoundId chainFlight = Audio::InvalidSound, chainCut = Audio::InvalidSound, chainFinish = Audio::InvalidSound;
+    TextRenderer chainHint, executeHint;
+    const Enemy* ChainTarget() const;
+    void UpdateChain(const Input& input,float dt);
+    void DrawChain(SpriteRenderer& renderer) const;
     int combo = 0;
     float comboTime = 0;
     int HuntProgress() const;
@@ -61,6 +77,13 @@ private:
     float noticeTime = 0, tutorialTime = 0;
     int notice = 0;
     void UpdatePause(const Input& input, float dt);
+    void UpdateMenu(const Input& input, float dt);
+    void UpdateEnding(const Input& input, float dt);
+    void UpdateEntrance(const Input& input, float dt);
+    void UpdateGameplay(const Input& input, float dt);
+    void DrawWorld(SpriteRenderer& renderer) const;
+    void DrawOverlay(SpriteRenderer& renderer) const;
+    void FinishTigerReversal();
     void UpdateWorld(const Input& input, float deltaTime);  // 히트스톱이 아닐 때만 흐르는 부분
     // 방을 불러와 적을 새로 세우고 주인공을 둔다. doorName이 비어 있으면 맵의 시작 위치(P)에.
     bool LoadRoom(const std::string& mapFile, const std::string& doorName, bool restoreShrine = false);
@@ -75,6 +98,8 @@ private:
     Audio* gameAudio = nullptr;
     GameMusic music;
     Awakening awakening;
+    AwakeningPrelude prelude;
+    bool tigerReversalPlayed = false;
     bool bufferedAwakening = false;
     Audio::SoundId stickSound = Audio::InvalidSound;
     Audio::SoundId inkStickSound = Audio::InvalidSound;

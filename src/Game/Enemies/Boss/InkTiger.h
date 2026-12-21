@@ -7,6 +7,8 @@ public:
     explicit InkTiger(const EnemyResources& resources)
         : BossBase(resources, EnemyType::Tiger, 2.95f, BossPattern::Tiger()) {}
 
+    void OnAwakeningBlast(float playerX);
+    bool IsDamageLocked() const override { return !IsStaggered() && BossBase::IsDamageLocked(); }
     void Draw(SpriteRenderer& renderer) const override;
     bool PushesPlayer() const override;
 

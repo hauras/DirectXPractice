@@ -8,6 +8,7 @@ namespace
     // 원본 칸을 100 x 100으로 환산한 머리 중심. 회전은 오른쪽을 보는 원본 기준.
     struct Head { float x, y, angle = 0; };
     constexpr Head idle[] = {{56,40},{56,40},{56,40},{56,41}};
+    constexpr Head recovery[] = {{62,42,.12f},{65,57,.34f}};
     constexpr Head run[] = {{76,50},{76,50},{76,48},{76,48},{76,49},{74,49},{73,48},{75,48}};
     constexpr Head jump[] = {{68,54},{65,37},{64,36},{64,43},{65,30},{69,54}};
     constexpr Head spin[] = {{51,33},{69,48,.7f},{62,65,.35f},{39,36,-1.25f},{62,36},{54,34}};
@@ -99,7 +100,7 @@ bool Player::PrepareFoxHair(ID3D11Device* device)
 }
 
 void Player::DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& sheet,
-                      const UvRect& uv, float rotation, float specialX, float specialY) const
+                      const UvRect& uv, float rotation, float specialX, float specialY, float breath, float bow) const
 {
     const bool isSpecial = &sheet == &specialTexture;
     const bool wallLeap = &sheet == &wallJumpTexture;
@@ -116,6 +117,7 @@ void Player::DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& 
             if (&sheet == &texture && index >= 0 && index < int(std::size(poses))) head = poses[index];
         };
         select(idleTexture,idle);
+        select(deathTexture,recovery);
         select(runTexture,run);
         select(jumpTexture,jump);
         select(doubleJumpTexture,spin);
@@ -132,15 +134,29 @@ void Player::DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& 
         select(blinkInTexture,blinkIn);
         select(specialTexture,special);
     }
+    // Kneeling pose: head pivots at the neck, while the planted hand and knee stay fixed.
+    const bool kneeling = &sheet==&deathTexture && uv.u==.25f && (breath!=0 || bow!=0);
+    const float side = flip ? -1.f : 1.f;
+    const float neckX = x+size*.5f+side*15*Scale;
+    const float neckY = y+117*Scale;
+    const float angle = side*bow;
+    auto headX = [&](float px,float py) {
+        return neckX+(px-neckX)*std::cos(angle)-(py-neckY)*std::sin(angle);
+    };
+    auto headY = [&](float px,float py) {
+        return neckY+(px-neckX)*std::sin(angle)+(py-neckY)*std::cos(angle)+breath;
+    };
     auto hair = [&](int layer)
     {
         if (!head.x) return;
         const bool mirror = flip != wallLeap;
         const float dx = (head.x*.01f-.5f)*size*(flip ? -1 : 1);
         const float dy = (head.y*.01f-.5f)*size;
-        const float hx = x+size*.5f+dx*std::cos(rotation)-dy*std::sin(rotation);
-        const float hy = y+size*.5f+dx*std::sin(rotation)+dy*std::cos(rotation);
-        const float a = rotation+(mirror ? -head.angle : head.angle);
+        const float baseX = x+size*.5f+dx*std::cos(rotation)-dy*std::sin(rotation);
+        const float baseY = y+size*.5f+dx*std::sin(rotation)+dy*std::cos(rotation);
+        const float hx = kneeling ? headX(baseX,baseY) : baseX;
+        const float hy = kneeling ? headY(baseX,baseY) : baseY;
+        const float a = rotation+angle+(mirror ? -head.angle : head.angle);
         const float ox = (Width*.5f-RootX)*Scale*(mirror ? -1 : 1);
         const float oy = (Height*.5f-RootY)*Scale;
         const int frame = int(hairTime * Frames/.8f)%Frames;
@@ -153,7 +169,24 @@ void Player::DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& 
     r.SetSmooth(true);
     hair(0);
     if (isSpecial) r.SetSmooth(false);
-    r.Draw(sheet,x,y,size,size,flip,uv,rotation,tint);
+    if (kneeling)
+    {
+        auto part = [&](float sx,float sy,float w,float h,bool face,float offset)
+        {
+            const float cx = x+size*.5f+side*(sx+w*.5f-PivotX)*Scale;
+            const float cy = y+(sy+h*.5f)*Scale;
+            const UvRect crop{uv.u+sx/768.f,sy/192.f,w/768.f,h/192.f};
+            r.Draw(sheet,(face ? headX(cx,cy) : cx)-w*Scale*.5f,
+                   (face ? headY(cx,cy) : cy+offset)-h*Scale*.5f,
+                   w*Scale,h*Scale,flip,crop,face ? angle : 0.f,tint);
+        };
+        part(0,137,192,55,false,0);
+        part(0,108,121,32,false,breath);
+        part(121,131,71,9,false,breath);
+        part(0,0,119,116,true,0);
+        part(118,0,74,131,true,0);
+    }
+    else r.Draw(sheet,x,y,size,size,flip,uv,rotation,tint);
     if (isSpecial) r.SetSmooth(true);
     hair(1);
     r.SetSmooth(false);

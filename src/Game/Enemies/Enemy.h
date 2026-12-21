@@ -134,6 +134,8 @@ public:
     float HealthRatio() const { return std::max(0, health) / static_cast<float>(stats.maxHealth); }
     virtual bool IsDamageLocked() const { return false; }
     virtual bool IsBoss() const { return false; }
+    bool CanExecute() const { return !IsBoss() && !IsDead() && !IsDamageLocked() && HealthRatio() <= .30f; }
+    bool ExecuteFrom(float x);
     bool IsGone() const { return IsDead() && dissolveAnimation.IsFinished(); }
 
     // 쿠나이·폭발처럼 칼이 아닌 것에 맞았다. 표식은 평타로만 터지므로 그대로 둔다.

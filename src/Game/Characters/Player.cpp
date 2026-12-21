@@ -222,6 +222,11 @@ bool Player::TakeDamage(float damage, float attackerX)
     return true;
 }
 
+void Player::RecoverAwakeningHealth()
+{
+    if (!IsDead()) health = std::min(maxHealth,health + maxHealth*.5f);
+}
+
 float Player::GetHealthRatio() const
 {
     return health / maxHealth;
@@ -239,7 +244,7 @@ bool Player::DeathFinished() const
 
 void Player::BufferDashAttack()
 {
-    if (state == State::Dash && dashArrived && dashEnemySide != 0.0f)
+    if (state == State::Dash && dashArrived && !executing && dashEnemySide != 0.0f)
         dashAttackQueued = true;
 }
 
@@ -261,6 +266,14 @@ void Player::ResetSession()
     dust.Update(5.f);
 }
 
+void Player::BeginRecoil(float sourceX)
+{
+    EnterRoom(feetX,feetY);
+    facingLeft = sourceX <= feetX;
+    dashEffects.Update(5.f);
+    dust.Update(5.f);
+}
+
 void Player::EnterRoom(float x, float y)
 {
     if (IsDead())
@@ -276,6 +289,7 @@ void Player::EnterRoom(float x, float y)
     SetFeetPosition(x, y);
     echoTime = -1;
     echoPending = foxAttack = false;
+    executing = executionPending = false;
     attackBoxPending = impactPending = slashActive = false;
     recoilSpeed = 0.0f;
     canDoubleJump = canAirDodge = true;

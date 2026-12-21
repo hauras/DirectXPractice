@@ -17,7 +17,6 @@ bool Awakening::Initialize(ID3D11Device* device, Audio& output)
 {
     audio = &output;
     chime = audio->Load(L"foxfire.wav");
-    bell = audio->Load(L"foxfire_bell.wav");
     slash = audio->Load(L"hit_heavy.wav");
     return portrait.Load(device, GetExecutableDirectory() + L"assets\\sprites\\hero_awakened_concept.png") &&
         memory.Load(device, GetExecutableDirectory() + L"assets\\cutscenes\\awakening\\mother.png") &&
@@ -47,15 +46,16 @@ void Awakening::Charge(int amount)
         gauge = std::min(100, gauge + amount);
 }
 
-void Awakening::Activate(Player& player, bool first)
+void Awakening::Activate(Player& player, bool first, bool shortIntro)
 {
     unlocked = true;
     gauge = 0;
     remaining = Duration;
-    intro = first ? MemoryDuration + IntroDuration : 0;
+    strikes = 0;
+    intro = first ? (shortIntro ? RiseDuration : MemoryDuration + IntroDuration) : 0;
     elapsed = 0;
     player.SetAwakened(true);
-    audio->Play(first ? bell : chime, first ? .55f : .86f, 1, 0);
+    if (!first) audio->Play(chime,.86f,1,0);
 }
 
 void Awakening::AdvanceIntro(float dt, bool skip)
@@ -127,23 +127,26 @@ bool Awakening::Update(float dt, bool pressed, Player& player, EnemyList& enemie
 void Awakening::DrawTails(SpriteRenderer& r, const Texture& white, const Player& player) const
 {
     if (!Active()) return;
-    const float opacity = player.FoxTailOpacity();
+    const float progress = RiseProgress();
+    const float unfurl = Rising() ? std::min(1.f,progress*1.6f) : 1.f;
+    const float opacity = player.FoxTailOpacity()*unfurl;
     if (opacity <= 0) return;
     const float dir = player.IsFacingLeft() ? 1.f : -1.f;
     const float flare = player.TailFlare();
-    const float spread = player.IsRunning() ? .58f : 1.f + .45f*flare;
+    const float spread = (player.IsRunning() ? .58f : 1.f + .45f*flare)*(.25f+.75f*unfurl);
+    const float waist = Rising() ? 18.f+39.f*std::min(1.f,std::max(0.f,(progress-.24f)*2.3f)) : 57.f;
     for (int i = 8; i >= 0; --i)
     {
-        const float phase = elapsed * 5 + i * .67f;
+        const float phase = (Rising() ? (progress-1)*RiseDuration : elapsed) * 5 + i * .67f;
         const float tilt = (.204f * i - .27f) * spread + .065f * std::sin(phase);
         const float a = dir > 0 ? -tilt : Pi + tilt;
-        const float length = 66 + 19*flare + 26 * std::sin(i * .45f) + 9 * std::cos(phase);
+        const float length = (66 + 19*flare + 26 * std::sin(i * .45f) + 9 * std::cos(phase))*unfurl;
         SpriteTint tail;
         tail.cue = Cue::FoxTail;
         tail.progress = phase;
         tail.opacity = .95f * opacity;
         r.Draw(white, player.GetFeetX() + (std::cos(a)-1)*length*.5f,
-               player.GetFeetY()-57 + std::sin(a)*length*.5f, length, 44, false, {}, a, tail);
+               player.GetFeetY()-waist + std::sin(a)*length*.5f, length, 44, false, {}, a, tail);
     }
 }
 
@@ -171,7 +174,8 @@ void Awakening::DrawUI(SpriteRenderer& r, const Texture& white, float w, float h
         const int index = std::min(LineCount-1, int(t / LineDuration));
         const float local = t - index * LineDuration;
         const float alpha = std::min({1.f, t*3, (intro-IntroDuration)*3});
-        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,1});
+        const float light = std::max(0.f,1-t*3);
+        r.Draw(white,0,0,w,h,false,{},0,{.055f+.945f*light,.012f+.848f*light,.1f+.9f*light,1,1});
         r.Draw(memory,0,0,w,h,false,{},0,{1,1,1,0,alpha});
         r.Draw(white,0,h*.79f,w,h*.21f,false,{},0,{.04f,.015f,.095f,1,.82f*alpha});
         const auto& text = lines[index];
@@ -185,8 +189,8 @@ void Awakening::DrawUI(SpriteRenderer& r, const Texture& white, float w, float h
     if (Presenting())
     {
         const float t = IntroDuration - intro;
-        const float alpha = std::min({1.f,t*5,intro*5});
-        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,std::min(1.f,intro*5)});
+        const float alpha = std::min({1.f,t*5,(intro-RiseDuration)*5});
+        r.Draw(white,0,0,w,h,false,{},0,{.055f,.012f,.1f,1,1});
         const float height = std::min(h*.64f,w*.36f);
         const float width = height * portrait.GetWidth() / portrait.GetHeight();
         r.SetSmooth(true);

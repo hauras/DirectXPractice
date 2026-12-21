@@ -140,8 +140,27 @@ void InkTiger::UpdateStrike(float dt, float x, float y)
         ChangeState(State::Recover);
 }
 
+void InkTiger::OnAwakeningBlast(float playerX)
+{
+    if (IsDead()) return;
+    // Advance the health floor now so the player can punish the stagger before the roar.
+    if (PhaseDue()) action = NextMove();
+    if (action != Move::Phase) return;
+    furious = false;
+    ClearShot();
+    velocityY = 0;
+    facingLeft = playerX < feetX;
+    Stagger(1.f,0.f,playerX);
+}
+
 void InkTiger::UpdateBehavior(float dt, float x, float y)
 {
+    if (!furious && PhaseNumber()==2)
+    {
+        furious = true;
+        PrepareBeat(x);
+        return;
+    }
     if (!furious)
     {
         if (!PhaseDue())

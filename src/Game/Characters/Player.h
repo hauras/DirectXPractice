@@ -32,6 +32,7 @@ public:
     bool TakeDamage(float damage, float attackerX);
     float GetHealthRatio() const;
     bool IsDead() const;
+    void RecoverAwakeningHealth();
     void RestoreHealth() { if (!IsDead()) health = maxHealth; }
     void ResetSession();
     bool DeathFinished() const;
@@ -64,6 +65,8 @@ public:
     bool CanUseDoor() const { return IsOnGround() && (state == State::Idle || state == State::Run); }
     // 다른 방에 도착: 이 발 위치에 가만히 선 상태로 시작한다.
     void EnterRoom(float x, float y);
+    void BeginRecoil(float sourceX);
+    void DrawRecoil(SpriteRenderer& r, float flight, float landing, float rise, float breath, float bow) const;
 
     void Draw(SpriteRenderer& spriteRenderer) const;
 
@@ -118,6 +121,20 @@ public:
     }
     void ForgetEnemy(const Enemy* enemy);
     void BufferDashAttack();
+    bool CanChain() const
+    {
+        return !IsDead() && state!=State::Hurt && state!=State::Dodge && state!=State::Throw &&
+               (state!=State::Dash || dashArrived);
+    }
+    bool FindDashLanding(const Enemy& enemy,float& x,float& side) const;
+    bool ConsumeExecution(float& x,float& y)
+    {
+        if (!executionPending) return false;
+        executionPending = false;
+        x = executionX;
+        y = executionY;
+        return true;
+    }
 
     // 돌진이 방금 도착했으면 true를 한 번만 돌려준다. Game이 멈칫·화면 흔들림을 건다.
     bool ConsumeImpact()
@@ -159,6 +176,8 @@ private:
     const Enemy* backTarget = nullptr;
     float backTime = 0.0f;
     bool dashAttackQueued = false;
+    bool executing = false, executionPending = false;
+    float executionX = 0, executionY = 0;
     void UpdateDash(float deltaTime, Kunai& kunai);  // Dash 상태일 때 매 프레임
     bool TryStartDash(const Input& input, Kunai& kunai); // R 입력을 예약하고 박힌 뒤 돌진
     int GetDashFrame() const;                        // 돌진 시간에 맞는 시트 칸 (0~3)
@@ -177,7 +196,7 @@ private:
     float hairTime = 0;
     bool PrepareFoxHair(ID3D11Device* device);
     void DrawPose(SpriteRenderer& r, const SpriteTint& tint, const Texture& sheet, const UvRect& uv,
-                  float rotation = 0, float specialX = 0, float specialY = 0) const;
+                  float rotation = 0, float specialX = 0, float specialY = 0, float breath = 0, float bow = 0) const;
     Texture idleTexture;
     Texture hurtGroundTexture;
     Texture hurtAirTexture;

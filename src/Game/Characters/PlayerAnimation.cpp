@@ -57,6 +57,30 @@ float Player::FoxTailOpacity() const
     return state != State::Hurt && int(invincibleTimer * 16.f) % 2 != 0 ? .4f : 1.f;
 }
 
+void Player::DrawRecoil(SpriteRenderer& r, float flight, float landing, float rise, float breath, float bow) const
+{
+    if (flight < 1.f)
+    {
+        const int frame = std::min(3,int(flight*4));
+        const float tilt = .42f*std::sin(flight*3.14159f)*(facingLeft ? 1.f : -1.f);
+        DrawFrame(r,{},hurtAirTexture,{frame*.25f,0,.25f,1},tilt);
+        return;
+    }
+    // 같은 발 기준으로 착지 → 한쪽 무릎 → 발을 디디고 일어서기.
+    const float glow = std::max(0.f,1.f-std::abs(rise-.46f)*4.f);
+    const SpriteTint light{1,.84f,1,.35f*glow,1};
+    if (landing<.12f)
+        DrawFrame(r,{},hurtGroundTexture,{.5f,0,.25f,1});
+    else if (landing<.32f || (rise>=.34f && rise<.48f))
+        DrawPose(r,light,jumpTexture,jumpAnimation.GetUvRectOf(5));
+    else if (rise<.34f)
+        DrawPose(r,light,deathTexture,{.25f,0,.25f,1},0,0,0,breath,bow);
+    else if (rise<.66f)
+        DrawPose(r,light,deathTexture,{0,0,.25f,1});
+    else
+        DrawPose(r,light,idleTexture,idleAnimation.GetUvRectOf(int((rise-.66f)*10)));
+}
+
 void Player::Draw(SpriteRenderer& spriteRenderer) const
 {
     // 빛줄기와 잔상은 캐릭터 뒤에 깔린다.
@@ -136,6 +160,12 @@ void Player::DrawBody(SpriteRenderer& spriteRenderer) const
         if (!dashArrived && dashTime < DashStartTime)
         {
             DrawPose(spriteRenderer, tint, blinkOutTexture, dashAnimation.GetUvRectOf(MotionFrame(dashTime, DashStartTime)));
+            break;
+        }
+        if (dashArrived && executing)
+        {
+            const int frame = dashTime < .035f ? 8 : dashTime < .075f ? 9 : 10;
+            DrawPose(spriteRenderer,tint,attackTexture,attackAnimation.GetUvRectOf(frame));
             break;
         }
         if (dashArrived && !IsOnGround())

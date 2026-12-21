@@ -83,6 +83,11 @@ private:
 
     // Valid only between Begin() and End(). Not owned.
     ID3D11DeviceContext* context = nullptr;
+    // 한 Begin/End 구간에서만 유효하다. 실제 바인딩은 보이는 그림을 그릴 때 한다.
+    ID3D11ShaderResourceView* boundView = nullptr;
+    bool hasView = false;
+    bool wantSmooth = false, boundSmooth = false;
+    bool wantAdditive = false, boundAdditive = false;
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
     float cameraOffsetX = 0.0f;

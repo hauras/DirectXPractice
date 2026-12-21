@@ -135,6 +135,13 @@ void Enemy::PushOutOf(float left, float top, float right, float bottom)
     MoveBy(targetX - feetX, 0.0f);
 }
 
+bool Enemy::ExecuteFrom(float x)
+{
+    if (!CanExecute() || BlocksAttackFrom(x) || (x > feetX) != facingLeft) return false;
+    TakeDamage(health,x);
+    return IsDead();
+}
+
 int Enemy::TakeHit(int hit, float attackerX, bool backAttack)
 {
     if (IsDamageLocked()) return 0;

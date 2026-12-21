@@ -69,6 +69,12 @@ public:
 
     // 비행 중 입력은 이번 투척에만 예약하고, 박힌 뒤 한 번 소비한다.
     void RequestDash() { dashRequested = IsActive(); }
+    void ThrowChain(float x, float y, float dx, float dy)
+    {
+        Throw(x,y,dx,dy);
+        chain = IsFlying();
+    }
+    bool IsChain() const { return chain; }
     bool ConsumeDashRequest();
 
     void Update(float deltaTime, const Level& level, EnemyList& enemies);
@@ -109,6 +115,7 @@ protected:
     virtual bool OnHitEnemy(Enemy& enemy, float /*hitX*/, float /*hitY*/)
     {
         enemy.AddMark();
+        if (chain) enemy.AddMark();
         return true;
     }
       // 보통 쿠나이는 방패 정면에 박히지만 표식은 남기지 않는다.
@@ -147,6 +154,7 @@ private:
     };
 
     State state = State::None;
+    bool chain = false;
     bool dashRequested = false;
     bool terrainAim = false;
     bool stoneHit = false, onSeal = false, aimedSeal = false;
