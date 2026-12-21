@@ -1,22 +1,200 @@
 # 매화 닌자 — 먹물 요괴 산성
 
-**쿠나이를 어디에 꽂느냐에 따라 다음 발판과 공격 위치가 달라지는 2D 액션 플랫포머**
+**게임 클라이언트 프로그래밍 포트폴리오 · C++ / Direct3D 11 / HLSL / XAudio2 · Windows x64**
+
+**[▶ YouTube에서 게임 플레이와 구현 설명 보기](https://www.youtube.com/watch?v=t6_hcIl7peM)**
+
+별도 게임 엔진 없이 만든 2D 액션 플랫포머입니다. 쿠나이를 벽에 꽂으면 이동 경로가 생기고, 적에게 꽂으면 등 뒤로 돌진할 수 있습니다. 처치 직후에는 다음 적을 자동으로 조준해 전투를 이어갑니다.
+
+**직접 작성한 주요 코드** · [체력과 무적 시간](src/Game/Characters/Player.cpp) · [피격 판정과 화면 효과](src/Game/Combat.cpp#L180-L184) · [체력바](src/Game/UI/HealthBar.cpp) · [저장 파일 입출력](src/Game/Save/SaveManager.cpp)
+
+[개발 기여와 AI 활용](#개발-기여) · [클래스 구조](#클래스-구조) · [트러블슈팅](#트러블슈팅) · [빌드와 테스트](#빌드와-테스트) · [조작](#조작)
+
+## 핵심 구현
+
+| 시스템 | 구현에서 다룬 문제 | 코드 |
+| --- | --- | --- |
+| 전투 판정 | 무적 중 공격이 겹쳐도 히트스톱과 화면 흔들림이 발생하지 않도록 처리 | [Combat](src/Game/Combat.cpp#L180-L184) |
+| 쿠나이와 돌진 | 고속 투사체의 이동 경로를 검사하고 충돌한 면에 따라 도착 위치 계산 | [Kunai](src/Game/Kunai/Kunai.cpp) · [PlayerDash](src/Game/Characters/PlayerDash.cpp) |
+| 연쇄 이동 | 시야·장애물·착지 조건을 통과한 적을 거리와 표식으로 평가 | [GameChain](src/Game/GameChain.cpp#L7-L33) |
+| 2D 렌더링 | 화면 밖 스프라이트를 제외하고 중복되는 그래픽 상태 설정 생략 | [SpriteRenderer](src/Graphics/SpriteRenderer.cpp#L285-L334) · [HLSL](shaders/Quad.hlsl) |
+| 보스 AI | 공격 선택을 실행 로직에서 분리해 그래픽 장치 없이 페이즈 전환 검증 | [BossPattern](src/Game/Enemies/Boss/BossPattern.cpp) · [테스트](tests/BossPatternTests.cpp) |
+| 저장과 복구 | 임시 파일과 검증 단계를 두어 저장·로드 실패 시 기존 진행 상태 보호 | [SaveManager](src/Game/Save/SaveManager.cpp) · [Level](src/Game/World/Level.cpp) |
+
+[![매화 숲에서 쿠나이로 적에게 돌진하고 연속 베기를 사용하는 장면](docs/media/combat.gif)](https://www.youtube.com/watch?v=t6_hcIl7peM)
+
+## 전투 판정과 피격 연출
+
+공격 범위가 겹쳐도 무적 시간에는 체력이 줄지 않습니다. [Player::TakeDamage](src/Game/Characters/Player.cpp)가 피해 적용 여부를 반환하고, [Combat](src/Game/Combat.cpp#L180-L184)은 그 결과로 연출을 결정합니다.
+
+```cpp
+if (player.TakeDamage(box.damage, enemy->GetFeetX()))
+{
+    feedback.hitStop = std::max(feedback.hitStop, PlayerHurtHitStop);
+    feedback.shake = std::max(feedback.shake, PlayerHurtShake);
+}
+```
+
+한 프레임에 여러 효과가 겹치면 각 효과의 최댓값을 유지합니다. [GameHUD](src/Game/UI/GameHUD.cpp)는 체력 비율만 [HealthBar](src/Game/UI/HealthBar.cpp)에 전달합니다.
+
+## 쿠나이 연쇄 이동
+
+처치 후 1초 안에 R을 누르면 [Game::UpdateChain](src/Game/GameChain.cpp#L35-L57)이 다음 대상을 찾습니다. 가장 가까운 적에게 돌진하다 벽에 막히는 상황을 피하려고 이동 가능한 후보부터 추립니다.
+
+```mermaid
+flowchart LR
+    A["화면 안 480px 이내의 일반 적"] --> B["생존 여부와 피해 잠금 확인"]
+    B --> C["경로와 착지 공간 검사"]
+    C --> D{"후보가 있는가?"}
+    D -->|예| E["최저 점수 대상에 투척"]
+    D -->|아니요| F["투척 보류"]
+    E --> G["명중 후 돌진과 베기"]
+```
+
+[Game::ChainTarget](src/Game/GameChain.cpp#L7-L33)은 후보를 한 번 순회하면서 최저 점수를 갱신합니다.
+
+```cpp
+const float score = distance - (enemy->GetMarkCount()>0 ? 120.f : 0.f);
+if (score<best)
+{
+    target = enemy.get();
+    best = score;
+}
+```
+
+예를 들어 일반 적이 200px, 표식이 있는 적이 280px 떨어져 있다면 점수는 각각 200과 160입니다. 이때는 조금 더 멀어도 표식을 쌓아 둔 적에게 이동합니다.
+
+## Direct3D 11 렌더링
+
+[SpriteRenderer::Draw](src/Graphics/SpriteRenderer.cpp#L285-L334)는 사각형 정점 버퍼를 재사용합니다. 위치·UV·색상·공격 예고 진행률은 스프라이트마다 상수 버퍼로 전달하고, [Quad.hlsl](shaders/Quad.hlsl)에서 적 테두리와 공격 예고를 표현합니다.
+
+```mermaid
+flowchart LR
+    A["카메라 이동과 줌 적용"] --> B{"화면 밖으로 확정?"}
+    B -->|예| C["그리기 생략"]
+    B -->|아니요| D["변경된 렌더 상태만 설정"]
+    D --> E["상수 버퍼 갱신"]
+    E --> F["Draw 6개 정점"]
+```
+
+- **화면 밖 판정** — 회전한 사각형은 모서리가 화면에 들어올 수 있어 단순 사각형 검사에서 제외합니다.
+- **상태 재사용** — 샘플러, 블렌드 상태, 텍스처가 직전 설정과 같으면 다시 바인딩하지 않습니다. 화면에 그리는 스프라이트마다 드로우 호출은 한 번씩 발생합니다.
+
+## 클래스 구조
+
+```mermaid
+classDiagram
+    Game *-- Player
+    Game *-- "0..1" Kunai
+    Game *-- "0..*" Enemy
+    Enemy <|-- InkEnemy
+    InkEnemy <|-- BossBase
+    BossBase <|-- InkTiger
+    BossBase <|-- InkPainter
+    BossBase *-- BossPattern
+```
+
+[Game](src/Game/Game.h)은 플레이어를 값으로 보유하고, 현재 쿠나이와 적 목록은 `unique_ptr`로 관리합니다. [EnemyFactory](src/Game/Enemies/EnemyFactory.cpp)가 맵의 적 코드에 따라 객체를 생성합니다.
+
+### 보스의 공격 선택과 실행
+
+[BossBase](src/Game/Enemies/Boss/BossBase.h)는 개체별로 [BossPattern](src/Game/Enemies/Boss/BossPattern.h)을 보유합니다. 패턴 객체는 체력 비율과 거리에 따라 다음 공격을 선택하고, [InkEnemy](src/Game/Enemies/InkEnemy.cpp)가 공격 예고와 판정을 실행합니다.
+
+[단위 테스트](tests/BossPatternTests.cpp)는 먹 호랑이의 체력이 50%에 도달하면 페이즈 전환이 먼저 나오는지, 화공의 체력이 60%와 25%를 지날 때 다음 단계로 넘어가는지 검사합니다.
+
+## 데이터 기반 맵 구성
+
+처음에는 게임 코드가 `currentMap == "stage1_valley.txt"`처럼 맵 이름을 비교했다. 방을 추가하거나 이름을 바꾸면 코드도 고쳐야 했다. 지금은 [맵 파일](assets/levels)에 규칙 줄을 적고, [Level](src/Game/World/Level.h)이 읽어 둔 값을 게임 코드가 본다.
+
+```text
+music tiger          방 배경음
+room awaken          보스 체력이 절반이 되면 각성이 열린다
+hunt courtyard       요괴를 잡아야 열리는 출구
+hint dash 575 800    이 구간에서 "쿠나이 → R 돌진" 안내
+```
+
+발판(`rect`), 문(`door`/`exit`/`seal`), 적, 함정(`hazard`, `blade`), 사당(`shrine`), 배경 장식(`ink`)도 같은 파일에 적는다.
+
+## 트러블슈팅
+
+### 고속 쿠나이가 얇은 벽을 통과하는 문제
+
+쿠나이는 초당 2,800px로 날아간다. 60FPS에서 한 프레임에 약 47px를 이동하므로 도착점만 검사하면 32px 벽을 건너뛴다. [Kunai.cpp](src/Game/Kunai/Kunai.cpp)는 칼끝이 지나간 경로를 2px 간격으로 검사한다. [PlayerDash.cpp](src/Game/Characters/PlayerDash.cpp)는 박힌 면의 방향과 적의 위치로 돌진 도착점을 계산한다.
+
+### 저장 실패와 불완전한 데이터 처리
+
+[SaveData](src/Game/Save/SaveData.h)는 저장할 값만 담고, [SaveManager](src/Game/Save/SaveManager.cpp)가 파일 입출력을 맡는다.
+
+1. 저장할 때는 `save.txt.tmp`에 먼저 쓰고, 파일 닫기까지 성공하면 기존 파일과 바꾼다.
+2. 불러올 때는 임시 구조체에 읽어 형식과 버전을 검사한다. 저장 파일의 맵 이름이 맵 폴더 밖을 가리키면 거부한다.
+3. [Level::Load](src/Game/World/Level.cpp)는 새 방을 따로 읽고 문과 사당을 확인한 뒤에만 현재 방과 바꾼다. 실패하면 지금 방이 그대로 남는다.
+
+### 보스전 재시작 시 리소스 중복 생성
+
+화공 방에 들어갈 때마다 엔딩·등장 연출의 글자 25개를 GDI로 다시 그려 텍스처로 올리고, 엔딩 그림 두 장도 다시 읽었다. 보스에게 질 때마다 바뀌지 않는 리소스를 다시 만든 것이다. 지금은 [Game::Initialize](src/Game/Game.cpp)에서 한 번만 만들어 두고, 방에 들어올 때는 `Reset()`으로 진행 상태와 타자 효과만 처음으로 돌린다. 효과음은 [Audio::Load](src/Core/Audio.cpp)가 파일 이름으로 이미 불러온 소리를 돌려준다.
+
+## 개발 기여
+
+게임의 세계관, 쿠나이 이동과 전투 방향, 맵 구성과 연출을 기획했다. 직접 작성한 코드에는 플레이어 체력과 무적 시간 처리, 피격 결과에 따른 전투 효과 분기, 체력바 렌더링, 저장 구조체와 파일 읽기·쓰기, 저장 데이터 수집이 포함된다.
+
+Codex와 함께 렌더링과 게임 시스템을 구현하고 리팩토링했다. 피격·사망 상태, 사당과 부활, 저장 파일 교체 및 이어하기 연결, 자동 테스트에 AI의 도움을 받았다. 그래픽과 일부 효과음 제작에도 생성형 AI와 합성 도구를 활용했다.
+
+## 빌드와 테스트
+
+1. Windows에서 Visual Studio 2022의 C++ 데스크톱 개발 도구, MSVC v143과 Windows SDK를 설치합니다.
+2. [DirectXPractice.sln](DirectXPractice.sln)을 열고 `Release | x64`로 빌드합니다.
+3. 프로젝트 루트의 `assets/`와 `shaders/`를 유지한 상태로 Visual Studio에서 실행합니다.
+
+**보스 패턴만 테스트하기** · Visual Studio의 x64 Native Tools Command Prompt에서 저장소 루트를 열고 실행합니다.
+
+```bat
+cl /EHsc /std:c++14 /Isrc tests\BossPatternTests.cpp src\Game\Enemies\Boss\BossPattern.cpp /Fe:BossPatternTests.exe
+BossPatternTests.exe
+```
+
+<details>
+<summary>프로젝트 폴더와 기타 시스템</summary>
+
+```text
+src/
+  Core/         Audio(XAudio2), 입력, 경로
+  Graphics/     Direct3D 11 초기화, 스프라이트·글자 렌더러, 텍스처
+  Game/
+    Game.cpp    게임 루프, 방 전환, 저장 연결
+    Characters/ 플레이어 이동·전투·돌진·애니메이션, 여우 머리카락
+    Kunai/      기본·폭화·관통·여우 쿠나이
+    Enemies/    적 기반 상태 머신과 일반 적, Boss/ 먹 호랑이·화공
+    World/      맵 읽기와 충돌, 카메라, 여우불 사당
+    Cinematics/ 오프닝, 대사, 화공 등장, 엔딩
+    UI/         HUD, 체력·스태미나 바, 메인 메뉴
+    Save/       저장 파일 읽기·쓰기
+    Effects/    먼지, 돌진 잔상, 매화 폭발
+shaders/        Quad.hlsl
+assets/levels/  방별 맵 텍스트 파일
+tests/          보스 패턴 단위 테스트
+```
+
+| 구현 | 설계와 관련 코드 |
+| --- | --- |
+| 글자 | [TextRenderer](src/Graphics/TextRenderer.cpp)가 GDI로 한글을 비트맵에 그려 텍스처로 올린다. |
+| 입력과 시간 | [Game.cpp](src/Game/Game.cpp)가 히트스톱 중 입력을 보관한다. 투척 방향은 마우스를 누른 순간의 월드 좌표로 계산해 카메라가 움직여도 유지된다. |
+| 적 | [Enemy](src/Game/Enemies/Enemy.cpp)의 순찰 → 예고 → 공격 → 회복 상태 위에 종류별 행동을 덧붙인다. [EnemyFactory](src/Game/Enemies/EnemyFactory.cpp)가 맵의 적 코드로 객체를 만들고, 적을 지우기 전에 플레이어와 쿠나이가 들고 있던 참조를 정리한다. |
+| 소리와 연출 | [Audio](src/Core/Audio.cpp)가 XAudio2 재생을, [GameMusic](src/Game/GameMusic.cpp)이 탐색·전투·보스전 음악 전환을 맡는다. [Cinematics](src/Game/Cinematics)는 오프닝, 대사, 화공 등장, 엔딩을 처리한다. |
+
+</details>
+
+## 게임 소개
 
 여우구슬이 빛을 잃은 밤, 산성에 봉인돼 있던 먹물 요괴들이 매화 숲까지 내려온다. 구미호의 딸이라는 사실을 숨겨 온 매화단 닌자는 어머니가 남긴 봉인을 되살리기 위해 산성에 오른다.
 
-**Windows x64 · C++ · Direct3D 11 · HLSL · XAudio2 · 게임 엔진 없음**
-
-![매화 숲에서 쿠나이로 적에게 돌진하고 연속 베기를 사용하는 장면](docs/media/combat.gif)
-
-| 규모 | |
+| 구분 | 규모 |
 | --- | --- |
 | 진행 | 메인 메뉴 → 오프닝 → 방 10개 → 보스 2명 → 엔딩·결과·크레딧까지 처음부터 끝까지 플레이 가능 |
 | 콘텐츠 | 일반 적 8종, 보스 2종(먹 호랑이, 화공), 쿠나이 3종 + 각성 쿠나이 3종, 여우불 사당 6곳 |
-| 직접 구현 | 렌더러, 셰이더, 사운드, 글자 그리기, 저장 (게임 엔진 없음) |
 
 **첫 전투에서 해볼 콤보** · 마우스 오른쪽으로 적에게 쿠나이를 던진다. 날아가는 동안 **R**을 누르면 쿠나이가 박히는 순간 돌진한다. 도착할 때 왼쪽 버튼으로 베기를 이어가고, 적에게 쌓인 표식을 터뜨린다.
 
-[조작](#조작) · [스테이지와 적](#스테이지와-적) · [보스전](#보스전) · [진행과 저장](#진행과-저장) · [기술 포인트](#기술-포인트) · [프로젝트 구조](#프로젝트-구조) · [개발 기여](#개발-기여)
+[조작](#조작) · [스테이지와 적](#스테이지와-적) · [보스전](#보스전) · [진행과 저장](#진행과-저장)
 
 ## 조작
 
@@ -142,80 +320,5 @@
 - 지금 저장 형식은 5다. 형식 1~4도 읽을 수 있고, 없던 값(각성, 클리어, 전투 기록)은 기본값으로 시작한다.
 
 </details>
-
-## 기술 포인트
-
-### 1. 빠른 쿠나이가 얇은 벽을 뚫지 않게 하기
-
-쿠나이는 초당 2,800px로 날아간다. 60FPS에서 한 프레임에 약 47px를 이동하므로 도착점만 검사하면 32px 벽을 건너뛴다. [Kunai.cpp](src/Game/Kunai/Kunai.cpp)는 칼끝이 지나간 경로를 2px 간격으로 검사한다. [PlayerDash.cpp](src/Game/Characters/PlayerDash.cpp)는 박힌 면의 방향과 적의 위치로 돌진 도착점을 계산한다.
-
-### 2. 실제로 맞았을 때만 화면 효과 내기
-
-무적 중에 공격 범위가 겹쳐도 화면이 흔들리던 문제를 [Player::TakeDamage](src/Game/Characters/Player.cpp)의 반환값으로 해결했다. [Combat.cpp](src/Game/Combat.cpp)는 체력이 실제로 줄었을 때만 히트스톱과 카메라 흔들림을 요청한다. 체력 값은 플레이어가 관리하고, [GameHUD](src/Game/UI/GameHUD.cpp)는 비율만 [HealthBar](src/Game/UI/HealthBar.cpp)에 넘긴다.
-
-### 3. 저장하다 실패해도 기존 기록 지키기
-
-[SaveData](src/Game/Save/SaveData.h)는 저장할 값만 담고, [SaveManager](src/Game/Save/SaveManager.cpp)가 파일 입출력을 맡는다.
-
-1. 저장할 때는 `save.txt.tmp`에 먼저 쓰고, 파일 닫기까지 성공하면 기존 파일과 바꾼다.
-2. 불러올 때는 임시 구조체에 읽어 형식과 버전을 검사한다. 저장 파일의 맵 이름이 맵 폴더 밖을 가리키면 거부한다.
-3. [Level::Load](src/Game/World/Level.cpp)는 새 방을 따로 읽고 문과 사당을 확인한 뒤에만 현재 방과 바꾼다. 실패하면 지금 방이 그대로 남는다.
-
-### 4. 방마다 다른 규칙을 맵 파일에 적기
-
-처음에는 게임 코드가 `currentMap == "stage1_valley.txt"`처럼 맵 이름을 비교했다. 방을 추가하거나 이름을 바꾸면 코드도 고쳐야 했다. 지금은 [맵 파일](assets/levels)에 규칙 줄을 적고, [Level](src/Game/World/Level.h)이 읽어 둔 값을 게임 코드가 본다.
-
-```text
-music tiger          방 배경음
-room awaken          보스 체력이 절반이 되면 각성이 열린다
-hunt courtyard       요괴를 잡아야 열리는 출구
-hint dash 575 800    이 구간에서 "쿠나이 → R 돌진" 안내
-```
-
-발판(`rect`), 문(`door`/`exit`/`seal`), 적, 함정(`hazard`, `blade`), 사당(`shrine`), 배경 장식(`ink`)도 같은 파일에 적는다.
-
-### 5. 리소스는 한 번만 불러오기
-
-화공 방에 들어갈 때마다 엔딩·등장 연출의 글자 25개를 GDI로 다시 그려 텍스처로 올리고, 엔딩 그림 두 장도 다시 읽었다. 보스에게 질 때마다 바뀌지 않는 리소스를 다시 만든 것이다. 지금은 [Game::Initialize](src/Game/Game.cpp)에서 한 번만 만들어 두고, 방에 들어올 때는 `Reset()`으로 진행 상태와 타자 효과만 처음으로 돌린다. 효과음은 [Audio::Load](src/Core/Audio.cpp)가 파일 이름으로 이미 불러온 소리를 돌려준다.
-
-### 6. 렌더링과 게임 구조
-
-| 구현 | 설계와 관련 코드 |
-| --- | --- |
-| 스프라이트 | [SpriteRenderer](src/Graphics/SpriteRenderer.cpp)가 사각형 정점 버퍼 하나를 재사용하고 위치, UV, 색을 상수 버퍼로 넘긴다. 보스 등장 때 화면 확대는 위치 계산에 배율을 곱한다. [Quad.hlsl](shaders/Quad.hlsl)에서 공격 예고와 적 테두리를 그린다. |
-| 글자 | [TextRenderer](src/Graphics/TextRenderer.cpp)가 GDI로 한글을 비트맵에 그려 텍스처로 올린다. |
-| 입력과 시간 | [Game.cpp](src/Game/Game.cpp)가 히트스톱 중 입력을 보관한다. 투척 방향은 마우스를 누른 순간의 월드 좌표로 계산해 카메라가 움직여도 유지된다. |
-| 적 | [Enemy](src/Game/Enemies/Enemy.cpp)의 순찰 → 예고 → 공격 → 회복 상태 위에 종류별 행동을 덧붙인다. [EnemyFactory](src/Game/Enemies/EnemyFactory.cpp)가 맵의 적 코드로 객체를 만들고, 적을 지우기 전에 플레이어와 쿠나이가 들고 있던 참조를 정리한다. |
-| 보스 | [BossPattern](src/Game/Enemies/Boss/BossPattern.cpp)이 공격 순서와 체력별 페이즈를 관리한다. [BossBase](src/Game/Enemies/Boss/BossBase.h)가 다음 공격을 요청하고 [InkEnemy](src/Game/Enemies/InkEnemy.cpp)가 예고와 판정을 실행한다. 패턴은 [단위 테스트](tests/BossPatternTests.cpp)로 확인한다. |
-| 소리와 연출 | [Audio](src/Core/Audio.cpp)가 XAudio2 재생을, [GameMusic](src/Game/GameMusic.cpp)이 탐색·전투·보스전 음악 전환을 맡는다. [Cinematics](src/Game/Cinematics)는 오프닝, 대사, 화공 등장, 엔딩을 처리한다. |
-
-## 프로젝트 구조
-
-```text
-src/
-  Core/         Audio(XAudio2), 입력, 경로
-  Graphics/     Direct3D 11 초기화, 스프라이트·글자 렌더러, 텍스처
-  Game/
-    Game.cpp    게임 루프, 방 전환, 저장 연결
-    Characters/ 플레이어 이동·전투·돌진·애니메이션, 여우 머리카락
-    Kunai/      기본·폭화·관통·여우 쿠나이
-    Enemies/    적 기반 상태 머신과 일반 적, Boss/ 먹 호랑이·화공
-    World/      맵 읽기와 충돌, 카메라, 여우불 사당
-    Cinematics/ 오프닝, 대사, 화공 등장, 엔딩
-    UI/         HUD, 체력·스태미나 바, 메인 메뉴
-    Save/       저장 파일 읽기·쓰기
-    Effects/    먼지, 돌진 잔상, 매화 폭발
-shaders/        Quad.hlsl
-assets/levels/  방별 맵 텍스트 파일
-tests/          보스 패턴 단위 테스트
-```
-
-적은 `Enemy`가 순찰 → 예고 → 공격 → 회복 흐름을 맡고, 방패 무사·까마귀·궁수 같은 자식 클래스는 `UpdateBehavior`, `BlocksAttackFrom` 같은 가상 함수로 자기 행동만 바꾼다. 두 보스는 `BossBase`를 함께 물려받는다.
-
-## 개발 기여
-
-게임의 세계관, 쿠나이 이동과 전투 방향, 맵 구성과 연출을 기획했다. 직접 작성한 코드에는 플레이어 체력과 무적 시간 처리, 피격 결과에 따른 전투 효과 분기, 체력바 렌더링, 저장 구조체와 파일 읽기·쓰기, 저장 데이터 수집이 포함된다.
-
-Codex와 함께 렌더링과 게임 시스템을 구현하고 리팩토링했다. 피격·사망 상태, 사당과 부활, 저장 파일 교체 및 이어하기 연결, 자동 테스트에 AI의 도움을 받았다. 그래픽과 일부 효과음 제작에도 생성형 AI와 합성 도구를 활용했다.
 
 [제작 계획](PLAN.md) · [먹 까마귀 구현 가이드](docs/guides/crow-guide.md)
