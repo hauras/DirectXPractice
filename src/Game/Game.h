@@ -62,13 +62,16 @@ private:
         int links = 0;
         float linkTimeout = 0;
         float remaining = 0;
-        float cut = 0, x = 0, y = 0;
+        float cut = 0, x = 0, y = 0;  // 처형 베기 연출: 남은 시간과 자리
+        static constexpr float CutTime = 0.23f;
     } chain;
     Audio::SoundId chainFlight = Audio::InvalidSound, chainCut = Audio::InvalidSound, chainFinish = Audio::InvalidSound;
     TextRenderer chainHint, executeHint;
     const Enemy* ChainTarget() const;
     void UpdateChain(const Input& input,float dt);
     void DrawChain(SpriteRenderer& renderer) const;
+    void DrawChainHint(SpriteRenderer& renderer) const;     // 적 머리 위 "R 연쇄 / 처형"
+    void DrawExecutionCut(SpriteRenderer& renderer) const;  // 처형한 자리의 칼빛과 먹물
     int combo = 0;
     float comboTime = 0;
     int HuntProgress() const;
@@ -144,9 +147,21 @@ private:
     float screenWidth = 0.0f;
     float screenHeight = 0.0f;
     Camera2D camera;
-    bool bufferedThrow = false;
-    bool bufferedDash = false;
-    float bufferedAimX = 0.0f, bufferedAimY = 0.0f;
+    // 히트스톱 중에 누른 입력. 시간이 다시 흐르는 첫 프레임에 넣어 준다.
+    struct BufferedInput
+    {
+        bool attack = false;
+        bool throwKunai = false;
+        bool dash = false;
+        bool dodge = false;
+        bool jump = false;
+        float aimX = 0.0f;  // 투척을 누른 순간의 조준점 (월드 좌표)
+        float aimY = 0.0f;
+
+        bool Any() const { return attack || throwKunai || dash || dodge || jump; }
+    } buffered;
+    void BufferInput(const Input& input);
+    Input ReplayBufferedInput(const Input& input);
 
     float hitStopRemaining = 0.0f;
     float slowMotionRemaining = 0.0f;  // 완벽 회피 슬로모션 남은 시간 (실제 시간)

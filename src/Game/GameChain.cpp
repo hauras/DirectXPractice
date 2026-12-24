@@ -8,6 +8,15 @@ namespace
 {
     constexpr float ChainRange = 480.0f;   // 연쇄로 노릴 수 있는 최대 거리
     constexpr float MarkedBonus = 120.0f;  // 표식이 있는 적은 이만큼 가깝게 친다
+    constexpr float LinkTimeout = 0.65f;   // 이 안에 다시 처치해야 연쇄 횟수가 이어진다
+    constexpr float FlightVolume = 0.86f;
+    constexpr float FlightPitchStep = 0.085f;  // 연쇄가 이어질수록 투척음이 높아진다
+    constexpr int MaxPitchSteps = 4;
+
+    constexpr float HintScale = 0.52f;   // "R 연쇄 / 처형" 글자 배율
+    constexpr float HintHeight = 54.0f;  // 적 머리 위로 띄우는 거리
+    constexpr float HintPadding = 6.0f;
+    constexpr int InkDropCount = 18;     // 처형할 때 튀는 먹물 방울 수
 }
 
 const Enemy* Game::ChainTarget() const
@@ -20,7 +29,7 @@ const Enemy* Game::ChainTarget() const
         return nullptr;
 
     const float x = player.GetFeetX();
-    const float y = player.GetFeetY() - player.GetBodyHeight() * 0.5f;
+    const float y = player.GetCenterY();
     const Enemy* target = nullptr;
     float best = ChainRange + 1.0f;
     for (const auto& enemy : enemies)
@@ -29,7 +38,7 @@ const Enemy* Game::ChainTarget() const
             continue;
 
         const float ex = enemy->GetFeetX();
-        const float ey = enemy->GetFeetY() - enemy->GetBodyHeight() * 0.5f;
+        const float ey = enemy->GetCenterY();
         const float distance = std::hypot(ex - x, ey - y);
         if (distance < 1.0f || distance > ChainRange)
             continue;
@@ -57,74 +66,106 @@ const Enemy* Game::ChainTarget() const
     return target;
 }
 
-void Game::UpdateChain(const Input& input,float dt)
+void Game::UpdateChain(const Input& input, float dt)
 {
-    chain.cut = std::max(0.f,chain.cut-dt);
-    chain.linkTimeout = std::max(0.f,chain.linkTimeout-dt);
-    if (chain.linkTimeout<=0) chain.links = 0;
-    if (chain.remaining<=0) return;
+    chain.cut = std::max(0.0f, chain.cut - dt);
+    chain.linkTimeout = std::max(0.0f, chain.linkTimeout - dt);
+    if (chain.linkTimeout <= 0.0f)
+        chain.links = 0;
+    if (chain.remaining <= 0.0f)
+        return;
+
+    // 우클릭을 같이 누르면 R은 새로 던지는 쿠나이의 돌진 예약이다.
     if (input.WasPressed('R') && !input.WasRightClicked())
     {
         if (const Enemy* target = ChainTarget())
         {
-            const float x = player.GetFeetX(), y = player.GetFeetY()-player.GetBodyHeight()*.5f;
-            const float tx = target->GetFeetX(), ty = target->GetFeetY()-target->GetBodyHeight()*.5f;
-            kunai = CreateKunai(KunaiKind::Normal,kunaiResources,player.IsAwakened());
-            kunai->ThrowChain(x,y,tx-x,ty-y);
+            const float x = player.GetFeetX();
+            const float y = player.GetCenterY();
+            kunai = CreateKunai(KunaiKind::Normal, kunaiResources, player.IsAwakened());
+            kunai->ThrowChain(x, y, target->GetFeetX() - x, target->GetCenterY() - y);
+
             ++chain.links;
-            chain.linkTimeout = .65f;
-            gameAudio->Play(chainFlight,.86f,1.f+.085f*std::min(4,chain.links-1),0);
-            chain.remaining = 0;
+            chain.linkTimeout = LinkTimeout;
+            chain.remaining = 0.0f;  // 다음 연쇄는 이번 적을 처치해야 다시 열린다
+            const int pitchSteps = std::min(MaxPitchSteps, chain.links - 1);
+            gameAudio->Play(chainFlight, FlightVolume, 1.0f + FlightPitchStep * pitchSteps, 0);
             return;
         }
     }
-    chain.remaining = std::max(0.f,chain.remaining-dt);
+    chain.remaining = std::max(0.0f, chain.remaining - dt);
 }
 
-void Game::DrawChain(SpriteRenderer& r) const
+void Game::DrawChain(SpriteRenderer& renderer) const
 {
-    const Enemy* next = ChainTarget();
-    const Enemy* stuck = kunai->GetStuckEnemy();
-    auto canFinish = [&](const Enemy& enemy)
+    DrawChainHint(renderer);
+    DrawExecutionCut(renderer);
+}
+
+void Game::DrawChainHint(SpriteRenderer& renderer) const
+{
+    // 지금 R을 누르면 등 뒤에 도착해 처형할 수 있는 적인지
+    const auto canFinish = [this](const Enemy& enemy)
     {
-        float x,side;
-        return enemy.CanExecute() && player.FindDashLanding(enemy,x,side) &&
-               enemy.IsFacingLeft()==(side>0) && !enemy.BlocksAttackFrom(x);
+        float x = 0.0f;
+        float side = 0.0f;
+        return enemy.CanExecute() && player.FindDashLanding(enemy, x, side) &&
+               enemy.IsFacingLeft() == (side > 0.0f) && !enemy.BlocksAttackFrom(x);
     };
-    const bool finish = stuck && !kunai->IsChain() && !player.IsDashing() && canFinish(*stuck);
-    if (const Enemy* target = finish ? stuck : next)
+
+    // 이미 박아 둔 쿠나이로 처형할 수 있으면 그 적이 먼저다.
+    const Enemy* stuck = kunai->GetStuckEnemy();
+    const bool finishStuck = stuck && !kunai->IsChain() && !player.IsDashing() && canFinish(*stuck);
+    const Enemy* target = finishStuck ? stuck : ChainTarget();
+    if (!target)
+        return;
+
+    const bool lethal = canFinish(*target);
+    const TextRenderer& label = lethal ? executeHint : chainHint;
+    const float width = label.Width() * HintScale;
+    const float left = target->GetFeetX() - width * 0.5f;
+    const float top = target->GetFeetY() - target->GetBodyHeight() - HintHeight;
+    const float boxWidth = width + HintPadding * 2.0f;
+    const SpriteTint background{0.07f, 0.03f, 0.12f, 1.0f, 0.9f};
+    const SpriteTint color = lethal ? SpriteTint{1.0f, 0.31f, 0.51f, 1.0f, 1.0f}
+                                    : SpriteTint{0.62f, 0.81f, 1.0f, 1.0f, 1.0f};
+    renderer.Draw(fadeTexture, left - HintPadding, top, boxWidth, 24.0f, false, {}, 0.0f, background);
+    // 밑줄은 연쇄할 수 있는 남은 시간(1초)만큼 줄어든다. 박아 둔 쿠나이는 시간 제한이 없다.
+    renderer.Draw(fadeTexture, left - HintPadding, top + 23.0f,
+                  boxWidth * (finishStuck ? 1.0f : chain.remaining), 2.0f, false, {}, 0.0f, color);
+    label.Draw(renderer, left, top, HintScale, 64, 1.0f);
+}
+
+void Game::DrawExecutionCut(SpriteRenderer& renderer) const
+{
+    if (chain.cut <= 0.0f)
+        return;
+    const float t = 1.0f - chain.cut / ChainState::CutTime;  // 0 → 1
+
+    // 먹물 방울: 사방으로 튀어 나가다가 아래로 떨어진다.
+    const float reach = t * (2.0f - t);
+    for (int i = 0; i < InkDropCount; ++i)
     {
-        const bool lethal = canFinish(*target);
-        const auto& label = lethal ? executeHint : chainHint;
-        const float x = target->GetFeetX(), y = target->GetFeetY()-target->GetBodyHeight()-54;
-        const float width = label.Width()*.52f;
-        const SpriteTint color = lethal ? SpriteTint{1,.31f,.51f,1,1} : SpriteTint{.62f,.81f,1,1,1};
-        r.Draw(fadeTexture,x-width*.5f-6,y,width+12,24,false,{},0,{.07f,.03f,.12f,1,.9f});
-        r.Draw(fadeTexture,x-width*.5f-6,y+23,(width+12)*(finish ? 1.f : chain.remaining),2,false,{},0,color);
-        label.Draw(r,x-width*.5f,y,.52f,64,1);
+        const float angle = i * 2.4f;
+        const float distance = (30 + (i * 37) % 68) * reach;
+        const float x = chain.x + std::cos(angle) * distance;
+        const float y = chain.y - std::abs(std::sin(angle)) * distance * 0.86f + 27.0f * t * t;
+        const float size = (3 + i % 5) * (1.0f - 0.62f * t);
+        renderer.Draw(fadeTexture, x, y, size * 1.55f, size, false, {}, angle,
+                      {0.115f, 0.055f, 0.18f, 1.0f, 1.0f - t * t});
+        renderer.Draw(fadeTexture, x, y, size * 0.76f, 1.0f, false, {}, angle,
+                      {0.69f, 0.51f, 0.91f, 1.0f, 1.0f - t});
     }
-    if (chain.cut<=0) return;
-    const float t = 1-chain.cut/.23f;
-    // Ink follows the diagonal cut, then separates into falling droplets.
-    const float reach = t*(2-t);
-    for (int i=0;i<18;++i)
+
+    // 엇갈린 두 줄의 칼빛: 분홍 번짐 위에 얇은 흰 선을 겹친다.
+    const float span = 110.0f + 95.0f * t;
+    renderer.SetAdditive(true);
+    for (float angle : {-0.48f, 0.75f})
     {
-        const float a = i*2.4f;
-        const float d = (30+(i*37)%68)*reach;
-        const float x = chain.x+std::cos(a)*d;
-        const float y = chain.y-std::abs(std::sin(a))*d*.86f+27*t*t;
-        const float size = (3+i%5)*(1-.62f*t);
-        r.Draw(fadeTexture,x,y,size*1.55f,size,false,{},a,{.115f,.055f,.18f,1,1-t*t});
-        r.Draw(fadeTexture,x,y,size*.76f,1,false,{},a,{.69f,.51f,.91f,1,1-t});
+        renderer.Draw(enemyResources.aimLine, chain.x - span * 0.5f, chain.y - 2.0f, span, 4.0f, false, {}, angle,
+                      {1.0f, 0.12f, 0.38f, 1.0f, 1.0f - t});
+        renderer.Draw(fadeTexture, chain.x - span * 0.45f, chain.y - 0.6f, span * 0.9f, 1.2f, false, {}, angle,
+                      {1.0f, 0.88f, 0.96f, 1.0f, 1.0f - t});
     }
-    const float span = 110+95*t;
-    r.SetAdditive(true);
-    for (float angle : {-.48f,.75f})
-    {
-        r.Draw(enemyResources.aimLine,chain.x-span*.5f,chain.y-2,span,4,false,{},angle,
-               {1,.12f,.38f,1,1-t});
-        r.Draw(fadeTexture,chain.x-span*.45f,chain.y-.6f,span*.9f,1.2f,false,{},angle,
-               {1,.88f,.96f,1,1-t});
-    }
-    r.SetAdditive(false);
+    renderer.SetAdditive(false);
 }

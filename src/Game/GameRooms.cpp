@@ -41,7 +41,7 @@ bool Game::LoadRoom(const std::string& mapFile, const std::string& doorName, boo
     // 지난 방 적은 다시 들어오면 되살아난다 (아직 방마다 기억하지 않는다).
     kunai = CreateKunai(KunaiKind::Normal, kunaiResources);
     foxKunai.Reset();
-    bufferedThrow = bufferedDash = false;
+    buffered = {};
     enemies.clear();
     inEntrance = false;
     introTime = 0.0f;

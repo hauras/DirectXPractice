@@ -28,7 +28,7 @@ namespace
     // 표식이 터지는 자리: 적 몸 가운데쯤 (몸 높이의 55% 위)
     constexpr float BurstHeightRatio = 0.55f;
 
-    // 적 할퀴기에 맞았을 때. 주인공 체력·맞는 모습은 아직 없어서 지금은 멈춤·흔들림만 건다.
+    // 적 공격에 실제로 피해를 입었을 때의 멈춤·흔들림 시간. 무적 중이거나 회피했으면 걸지 않는다.
     constexpr float PlayerHurtHitStop = 0.05f;
     constexpr float PlayerHurtShake = 0.2f;
 

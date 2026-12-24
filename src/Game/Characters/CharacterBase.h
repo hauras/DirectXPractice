@@ -38,6 +38,7 @@ public:
     }
     float GetFeetX() const { return feetX; }
     float GetFeetY() const { return feetY; }
+    float GetCenterY() const { return feetY - bodyHeight * 0.5f; }  // 몸 가운데 높이
     float GetBodyHalfWidth() const { return bodyHalfWidth; }
     float GetBodyHeight() const { return bodyHeight; }
     bool IsFacingLeft() const { return facingLeft; }

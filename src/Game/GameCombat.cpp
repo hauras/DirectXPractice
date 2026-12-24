@@ -66,7 +66,7 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
     const bool executed = player.ConsumeExecution(chain.x,chain.y);
     if (executed)
     {
-        chain.cut = .23f;
+        chain.cut = ChainState::CutTime;
         stamina.Add(16.f);
         awakening.Charge(15);
     }
@@ -198,7 +198,8 @@ void Game::UpdateWorld(const Input& input, float deltaTime)
                     kunai->Remove();
                     foxKunai.Reset();
                     hitStopRemaining = slowMotionRemaining = 0;
-                    bufferedThrow = bufferedDash = bufferedAwakening = false;
+                    buffered = {};
+                    bufferedAwakening = false;
                     return;
                 }
         }

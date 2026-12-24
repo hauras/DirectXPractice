@@ -6,6 +6,7 @@
 #include "Core/Audio.h"
 #include "Core/Input.h"
 #include "Core/Paths.h"
+#include "Game/Characters/PlayerTuning.h"
 #include "Game/Enemies/Boss/BossBase.h"
 
 namespace
@@ -298,6 +299,48 @@ void Game::Update(const Input& input, float deltaTime, float newScreenWidth, flo
     UpdateGameplay(input,deltaTime);
 }
 
+void Game::BufferInput(const Input& input)
+{
+    if (input.WasRightClicked())
+    {
+        // 멈춘 동안에도 카메라는 움직이므로 클릭한 월드 좌표를 보관한다.
+        buffered.throwKunai = true;
+        buffered.aimX = input.GetMouseX() + camera.X();
+        buffered.aimY = input.GetMouseY() + camera.Y();
+    }
+    buffered.attack |= input.WasLeftClicked();
+    buffered.dash |= input.WasPressed(PlayerTuning::DashKey);
+    buffered.dodge |= input.WasPressed(PlayerTuning::DodgeKey);
+    buffered.jump |= input.WasPressed(PlayerTuning::JumpKey);
+}
+
+Input Game::ReplayBufferedInput(const Input& input)
+{
+    Input resumed = input;
+    // 재개하는 프레임에 새로 던졌으면 새 조준점을 쓴다.
+    if (buffered.throwKunai && !input.WasRightClicked())
+    {
+        resumed.OnMouseMove(buffered.aimX - camera.X(), buffered.aimY - camera.Y());
+        resumed.OnRightButtonDown();
+    }
+    if (buffered.attack)
+        resumed.OnLeftButtonDown();
+    // 계속 누르고 있던 키도 "방금 눌림"이 되도록 뗐다가 다시 누른다.
+    const auto press = [&resumed](int key)
+    {
+        resumed.OnKeyUp(key);
+        resumed.OnKeyDown(key);
+    };
+    if (buffered.dash)
+        press(PlayerTuning::DashKey);
+    if (buffered.dodge)
+        press(PlayerTuning::DodgeKey);
+    if (buffered.jump)
+        press(PlayerTuning::JumpKey);
+    buffered = {};
+    return resumed;
+}
+
 void Game::UpdateGameplay(const Input& input, float deltaTime)
 {
     if (!fade.Active() && !player.IsDead() && input.WasPressed('Q'))
@@ -308,16 +351,7 @@ void Game::UpdateGameplay(const Input& input, float deltaTime)
     }
     else if (hitStopRemaining > 0.0f)
     {
-        // 멈춘 동안에도 카메라는 움직이므로 클릭한 월드 좌표를 보관한다.
-        if (input.WasRightClicked())
-        {
-            bufferedThrow = true;
-            bufferedAimX = input.GetMouseX() + camera.X();
-            bufferedAimY = input.GetMouseY() + camera.Y();
-        }
-        bufferedDash |= input.WasPressed('R');
-        if (input.WasLeftClicked())
-            player.BufferDashAttack();
+        BufferInput(input);
         // 멈칫하는 동안은 게임 시간을 흘리지 않는다. 화면은 그대로 그린다.
         hitStopRemaining -= deltaTime;
     }
@@ -330,22 +364,8 @@ void Game::UpdateGameplay(const Input& input, float deltaTime)
             slowMotionRemaining -= deltaTime;
             worldDelta *= SlowMotionScale;
         }
-        if (bufferedThrow || bufferedDash)
-        {
-            Input resumed = input;
-            if (bufferedThrow && !input.WasRightClicked())
-            {
-                resumed.OnMouseMove(bufferedAimX - camera.X(), bufferedAimY - camera.Y());
-                resumed.OnRightButtonDown();
-            }
-            if (bufferedDash)
-            {
-                resumed.OnKeyUp('R');
-                resumed.OnKeyDown('R');
-            }
-            bufferedThrow = bufferedDash = false;
-            UpdateWorld(resumed, worldDelta);
-        }
+        if (buffered.Any())
+            UpdateWorld(ReplayBufferedInput(input), worldDelta);
         else
             UpdateWorld(input, worldDelta);
     }
